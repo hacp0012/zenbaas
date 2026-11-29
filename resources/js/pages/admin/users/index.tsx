@@ -10,6 +10,7 @@ import {
     HardDrive,
     Infinity as InfinityIcon,
     Layers,
+    MoreHorizontal,
     Pencil,
     RotateCcw,
     Search,
@@ -44,6 +45,14 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Auth } from '@/types';
@@ -1004,77 +1013,119 @@ export default function AdminUsersIndex({
                                                             )}
                                                         </td>
                                                         <td className="py-3 text-right">
-                                                            <div className="flex flex-wrap items-center justify-end gap-1.5">
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    onClick={() =>
-                                                                        openEditProfileModal(
-                                                                            user,
-                                                                        )
-                                                                    }
-                                                                    title="Modifier le nom et l'adresse e-mail"
-                                                                >
-                                                                    <Pencil className="mr-1 size-3.5 text-sky-600 dark:text-sky-400" />
-                                                                    Modifier
-                                                                </Button>
-                                                                {isSelf ? (
-                                                                    <span className="px-1 text-xs text-muted-foreground">
+                                                            <div className="flex items-center justify-end gap-2">
+                                                                {isSelf && (
+                                                                    <span className="text-xs text-muted-foreground">
                                                                         Vous-même
                                                                     </span>
-                                                                ) : (
-                                                                    <>
-                                                                        {!user.is_admin && (
-                                                                            <Button
-                                                                                size="sm"
-                                                                                variant="outline"
-                                                                                onClick={() =>
-                                                                                    openQuotaModal(
-                                                                                        user,
-                                                                                    )
-                                                                                }
-                                                                                title="Configurer quota d'apps et date d'expiration"
-                                                                            >
-                                                                                <Settings2 className="mr-1 size-3.5 text-emerald-600" />
-                                                                                Quota
-                                                                                &amp;
-                                                                                Expiration
-                                                                            </Button>
-                                                                        )}
-                                                                        <Button
-                                                                            size="sm"
-                                                                            variant="outline"
-                                                                            onClick={() =>
-                                                                                setUserToToggle(
-                                                                                    user,
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            {user.is_suspended ? (
-                                                                                <>
-                                                                                    <CheckCircle2 className="mr-1 size-3.5 text-emerald-600" />
-                                                                                    Réactiver
-                                                                                </>
-                                                                            ) : (
-                                                                                <>
-                                                                                    <Ban className="mr-1 size-3.5 text-amber-600" />
-                                                                                    Suspendre
-                                                                                </>
-                                                                            )}
-                                                                        </Button>
-                                                                        <Button
-                                                                            size="sm"
-                                                                            variant="destructive"
-                                                                            onClick={() =>
-                                                                                setUserToDelete(
-                                                                                    user,
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            <Trash2 className="size-3.5" />
-                                                                        </Button>
-                                                                    </>
                                                                 )}
+                                                                <DropdownMenu>
+                                                                    <DropdownMenuTrigger
+                                                                        asChild
+                                                                    >
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="icon"
+                                                                            variant="ghost"
+                                                                            className="size-8"
+                                                                            aria-label={`Actions pour ${user.name}`}
+                                                                            title="Actions utilisateur"
+                                                                        >
+                                                                            <MoreHorizontal className="size-4" />
+                                                                        </Button>
+                                                                    </DropdownMenuTrigger>
+                                                                    <DropdownMenuContent
+                                                                        align="end"
+                                                                        className="w-52"
+                                                                    >
+                                                                        <DropdownMenuLabel className="truncate text-xs font-medium text-muted-foreground">
+                                                                            {
+                                                                                user.name
+                                                                            }
+                                                                        </DropdownMenuLabel>
+                                                                        <DropdownMenuSeparator />
+                                                                        <DropdownMenuItem
+                                                                            className="cursor-pointer"
+                                                                            onSelect={() =>
+                                                                                openEditProfileModal(
+                                                                                    user,
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            <Pencil className="size-4 text-sky-600 dark:text-sky-400" />
+                                                                            <span>
+                                                                                Modifier
+                                                                                le
+                                                                                profil
+                                                                            </span>
+                                                                        </DropdownMenuItem>
+                                                                        {!isSelf && (
+                                                                            <>
+                                                                                {!user.is_admin && (
+                                                                                    <DropdownMenuItem
+                                                                                        className="cursor-pointer"
+                                                                                        onSelect={() =>
+                                                                                            openQuotaModal(
+                                                                                                user,
+                                                                                            )
+                                                                                        }
+                                                                                    >
+                                                                                        <Settings2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                                                                        <span>
+                                                                                            Quota
+                                                                                            &amp;
+                                                                                            Expiration
+                                                                                        </span>
+                                                                                    </DropdownMenuItem>
+                                                                                )}
+                                                                                <DropdownMenuItem
+                                                                                    className="cursor-pointer"
+                                                                                    onSelect={() =>
+                                                                                        setUserToToggle(
+                                                                                            user,
+                                                                                        )
+                                                                                    }
+                                                                                >
+                                                                                    {user.is_suspended ? (
+                                                                                        <>
+                                                                                            <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                                                                            <span>
+                                                                                                Réactiver
+                                                                                                le
+                                                                                                compte
+                                                                                            </span>
+                                                                                        </>
+                                                                                    ) : (
+                                                                                        <>
+                                                                                            <Ban className="size-4 text-amber-600 dark:text-amber-400" />
+                                                                                            <span>
+                                                                                                Suspendre
+                                                                                                le
+                                                                                                compte
+                                                                                            </span>
+                                                                                        </>
+                                                                                    )}
+                                                                                </DropdownMenuItem>
+                                                                                <DropdownMenuSeparator />
+                                                                                <DropdownMenuItem
+                                                                                    className="cursor-pointer text-red-600 focus:bg-red-500/10 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400"
+                                                                                    onSelect={() =>
+                                                                                        setUserToDelete(
+                                                                                            user,
+                                                                                        )
+                                                                                    }
+                                                                                >
+                                                                                    <Trash2 className="size-4 text-red-600 dark:text-red-400" />
+                                                                                    <span>
+                                                                                        Supprimer
+                                                                                        le
+                                                                                        compte
+                                                                                    </span>
+                                                                                </DropdownMenuItem>
+                                                                            </>
+                                                                        )}
+                                                                    </DropdownMenuContent>
+                                                                </DropdownMenu>
                                                             </div>
                                                         </td>
                                                     </tr>
