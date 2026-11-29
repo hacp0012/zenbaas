@@ -8,6 +8,7 @@ import {
     FileJson,
     FileUp,
     Layers,
+    Lock,
     RefreshCw,
     ShieldCheck,
     Sparkles,
@@ -38,7 +39,28 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import type { ZenbaseApp, ZenbaseCollectionInfo } from '@/types';
+import type {
+    ZenbaseApp,
+    ZenbaseCollectionInfo,
+    ZenbaseDatabaseSettings,
+} from '@/types';
+
+const RULE_PRESET_LABELS: Record<string, string> = {
+    public_read_server_write: 'Public (lecture seule)',
+    authenticated_full: 'Utilisateurs connectés',
+    owner_only: 'Propriétaire uniquement',
+    public_read_owner_write: 'Public lecture / Propriétaire écriture',
+    server_only: 'Serveur uniquement',
+    custom: 'Personnalisées',
+};
+
+function formatRulePreset(preset: string | null | undefined): string {
+    if (!preset) {
+        return 'Règles RLS';
+    }
+
+    return RULE_PRESET_LABELS[preset] ?? preset;
+}
 
 type SchemaConflictField = {
     name: string;
@@ -67,6 +89,11 @@ type AnalyzedCollection = {
         new_fields: string[];
         conflicting_fields: SchemaConflictField[];
     };
+    has_incoming_rules?: boolean;
+    has_existing_rules?: boolean;
+    incoming_rules_preset?: string | null;
+    existing_rules_preset?: string | null;
+    rules_differs?: boolean;
     detected_fields: string[];
     active_dedupe_fields: string[];
     sample_duplicates: Array<{
@@ -80,12 +107,15 @@ type ImportAnalysis = {
     format: string;
     version: number;
     source_app: { id: string | null; name: string | null } | null;
+    incoming_database_settings?: ZenbaseDatabaseSettings | null;
+    existing_database_settings?: ZenbaseDatabaseSettings;
     exported_at: string | null;
     warnings: string[];
     summary: {
         collections_count: number;
         existing_collections_count: number;
         new_collections_count: number;
+        collections_with_rules_count?: number;
         incoming_records_count: number;
         duplicate_records_count: number;
         new_records_count: number;
@@ -99,6 +129,8 @@ type ImportReport = {
     collections_replaced: number;
     collections_skipped: number;
     schemas_updated: number;
+    rules_updated?: number;
+    rules_policy_updated?: boolean;
     records_inserted: number;
     records_updated: number;
     records_skipped_duplicates: number;
@@ -112,6 +144,7 @@ type ImportReport = {
         updated: number;
         skipped_duplicates: number;
         schema_action: string;
+        rules_action?: string;
     }>;
 };
 
@@ -126,9 +159,11 @@ function getXsrfToken(): string {
 export default function AppDatabaseImportExport({
     app,
     collections,
+    databaseSettings,
 }: {
     app: ZenbaseApp;
     collections: ZenbaseCollectionInfo[];
+    databaseSettings?: ZenbaseDatabaseSettings;
 }) {
     const page = usePage<{
         flash?: { importReport?: ImportReport | null };
@@ -141,6 +176,7 @@ export default function AppDatabaseImportExport({
         string[]
     >(() => collections.map((c) => c.name));
     const [includeSchemas, setIncludeSchemas] = useState(true);
+    const [includeRules, setIncludeRules] = useState(true);
 
     // --- Import state ---
     const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -161,6 +197,10 @@ export default function AppDatabaseImportExport({
     const [schemaConflictMode, setSchemaConflictMode] = useState<
         'keep_existing' | 'merge_fields' | 'overwrite'
     >('merge_fields');
+    const [rulesConflictMode, setRulesConflictMode] = useState<
+        'keep_existing' | 'overwrite' | 'skip'
+    >('keep_existing');
+    const [importRulesPolicy, setImportRulesPolicy] = useState(true);
     const [recordDuplicateMode, setRecordDuplicateMode] = useState<
         'skip' | 'overwrite'
     >('skip');
@@ -169,10 +209,14 @@ export default function AppDatabaseImportExport({
     const exportStats = useMemo(() => {
         const selectedSet = new Set(selectedExportCollections);
         let recordsCount = 0;
+        let rulesCount = 0;
 
         for (const col of collections) {
             if (selectedSet.has(col.name)) {
                 recordsCount += col.count;
+                if (col.rules) {
+                    rulesCount += 1;
+                }
             }
         }
 
@@ -180,6 +224,7 @@ export default function AppDatabaseImportExport({
             selectedCount: selectedExportCollections.length,
             totalCount: collections.length,
             recordsCount,
+            rulesCount,
         };
     }, [collections, selectedExportCollections]);
 
@@ -211,6 +256,7 @@ export default function AppDatabaseImportExport({
             params.append('collections[]', name);
         }
         params.set('include_schemas', includeSchemas ? '1' : '0');
+        params.set('include_rules', includeRules ? '1' : '0');
 
         const url = `${exportMethod.url(app.id)}?${params.toString()}`;
         window.location.assign(url);
@@ -346,6 +392,11 @@ export default function AppDatabaseImportExport({
         }
         formData.append('collection_conflict_mode', collectionConflictMode);
         formData.append('schema_conflict_mode', schemaConflictMode);
+        formData.append('rules_conflict_mode', rulesConflictMode);
+        formData.append(
+            'import_rules_policy',
+            importRulesPolicy && rulesConflictMode !== 'skip' ? '1' : '0',
+        );
         formData.append('record_duplicate_mode', recordDuplicateMode);
         formData.append('dedupe_by_content', dedupeByContent ? '1' : '0');
         formData.append('dedupe_fields', JSON.stringify(dedupeFields));
@@ -406,13 +457,19 @@ export default function AppDatabaseImportExport({
                             <CardDescription>
                                 {importReport.records_inserted} document(s)
                                 inséré(s), {importReport.records_updated} mis à
-                                jour et{' '}
-                                {importReport.records_skipped_duplicates}{' '}
-                                doublon(s) ignoré(s).
+                                jour, {importReport.records_skipped_duplicates}{' '}
+                                doublon(s) ignoré(s)
+                                {(importReport.rules_updated ?? 0) > 0
+                                    ? ` et ${importReport.rules_updated} règle(s) de sécurité appliquée(s)`
+                                    : ''}
+                                {importReport.rules_policy_updated
+                                    ? ' (politique DB mise à jour)'
+                                    : ''}
+                                .
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-3">
-                            <div className="grid gap-2.5 sm:grid-cols-4">
+                            <div className="grid gap-2.5 sm:grid-cols-5">
                                 <div className="rounded-lg border bg-background/80 p-3">
                                     <div className="text-[11px] text-muted-foreground">
                                         Collections créées / fusionnées
@@ -448,6 +505,14 @@ export default function AppDatabaseImportExport({
                                         }
                                     </div>
                                 </div>
+                                <div className="rounded-lg border bg-background/80 p-3">
+                                    <div className="text-[11px] text-muted-foreground">
+                                        Règles RLS appliquées
+                                    </div>
+                                    <div className="mt-1 font-mono text-base font-semibold text-violet-600 dark:text-violet-400">
+                                        {importReport.rules_updated ?? 0}
+                                    </div>
+                                </div>
                             </div>
 
                             {importReport.details.length > 0 && (
@@ -464,6 +529,11 @@ export default function AppDatabaseImportExport({
                                                 : ''}
                                             {item.skipped_duplicates > 0
                                                 ? `, ${item.skipped_duplicates} doublon(s)`
+                                                : ''}
+                                            {item.rules_action &&
+                                            item.rules_action !== 'unchanged' &&
+                                            item.rules_action !== 'skipped'
+                                                ? `, RLS:${item.rules_action}`
                                                 : ''}
                                         </Badge>
                                     ))}
@@ -562,7 +632,7 @@ export default function AppDatabaseImportExport({
                                                                     collection.name
                                                                 }
                                                             </div>
-                                                            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
                                                                 {collection.schema ? (
                                                                     <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                                                                         <ShieldCheck className="size-3" />
@@ -580,6 +650,16 @@ export default function AppDatabaseImportExport({
                                                                         Schema-less
                                                                     </span>
                                                                 )}
+                                                                {collection.rules && (
+                                                                    <span className="inline-flex items-center gap-1 text-violet-600 dark:text-violet-400">
+                                                                        <Lock className="size-3" />
+                                                                        {formatRulePreset(
+                                                                            collection
+                                                                                .rules
+                                                                                .preset,
+                                                                        )}
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                         </div>
                                                     </div>
@@ -594,22 +674,62 @@ export default function AppDatabaseImportExport({
                                         })}
                                     </div>
 
-                                    <label
-                                        htmlFor="export-include-schemas"
-                                        className="flex cursor-pointer items-center gap-2.5 rounded-lg bg-muted/40 px-3 py-2.5 text-xs"
-                                    >
-                                        <Checkbox
-                                            id="export-include-schemas"
-                                            checked={includeSchemas}
-                                            onCheckedChange={(val) =>
-                                                setIncludeSchemas(val === true)
-                                            }
-                                        />
-                                        <span>
-                                            Inclure les définitions de schémas
-                                            des collections dans le fichier JSON
-                                        </span>
-                                    </label>
+                                    <div className="space-y-2">
+                                        <label
+                                            htmlFor="export-include-schemas"
+                                            className="flex cursor-pointer items-center gap-2.5 rounded-lg bg-muted/40 px-3 py-2.5 text-xs"
+                                        >
+                                            <Checkbox
+                                                id="export-include-schemas"
+                                                checked={includeSchemas}
+                                                onCheckedChange={(val) =>
+                                                    setIncludeSchemas(
+                                                        val === true,
+                                                    )
+                                                }
+                                            />
+                                            <span>
+                                                Inclure les définitions de
+                                                schémas des collections dans le
+                                                fichier JSON
+                                            </span>
+                                        </label>
+
+                                        <label
+                                            htmlFor="export-include-rules"
+                                            className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-muted/40 px-3 py-2.5 text-xs"
+                                        >
+                                            <Checkbox
+                                                id="export-include-rules"
+                                                checked={includeRules}
+                                                onCheckedChange={(val) =>
+                                                    setIncludeRules(
+                                                        val === true,
+                                                    )
+                                                }
+                                                className="mt-0.5"
+                                            />
+                                            <span className="leading-relaxed">
+                                                Inclure les règles de sécurité
+                                                (RLS) des collections (
+                                                <strong className="font-mono">
+                                                    {exportStats.rulesCount}
+                                                </strong>{' '}
+                                                configurée
+                                                {exportStats.rulesCount > 1
+                                                    ? 's'
+                                                    : ''}
+                                                ) et la politique par défaut (
+                                                <span className="font-mono">
+                                                    {databaseSettings?.default_rules_policy ===
+                                                    'deny'
+                                                        ? 'deny'
+                                                        : 'open'}
+                                                </span>
+                                                )
+                                            </span>
+                                        </label>
+                                    </div>
 
                                     <Button
                                         type="button"
@@ -1004,6 +1124,51 @@ export default function AppDatabaseImportExport({
                                                                     </div>
                                                                 )}
 
+                                                                {/* Security rules checks */}
+                                                                {col.has_incoming_rules && (
+                                                                    <div className="rounded-lg bg-violet-500/5 px-3 py-2 text-[11px]">
+                                                                        <div className="flex flex-wrap items-center gap-2">
+                                                                            <Lock className="size-3.5 text-violet-600 dark:text-violet-400" />
+                                                                            <span className="font-medium">
+                                                                                Règles
+                                                                                RLS
+                                                                                détectées
+                                                                                :
+                                                                            </span>
+                                                                            <span className="font-mono text-violet-700 dark:text-violet-300">
+                                                                                {formatRulePreset(
+                                                                                    col.incoming_rules_preset,
+                                                                                )}
+                                                                            </span>
+                                                                            {col.has_existing_rules &&
+                                                                                col.rules_differs && (
+                                                                                    <span className="font-medium text-amber-600 dark:text-amber-400">
+                                                                                        ·
+                                                                                        Différentes
+                                                                                        des
+                                                                                        règles
+                                                                                        actuelles
+                                                                                        (
+                                                                                        {formatRulePreset(
+                                                                                            col.existing_rules_preset,
+                                                                                        )}
+                                                                                        )
+                                                                                    </span>
+                                                                                )}
+                                                                            {col.has_existing_rules &&
+                                                                                !col.rules_differs && (
+                                                                                    <span className="text-muted-foreground">
+                                                                                        ·
+                                                                                        Identiques
+                                                                                        aux
+                                                                                        règles
+                                                                                        actuelles
+                                                                                    </span>
+                                                                                )}
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+
                                                                 {/* Field-level deduplication selector */}
                                                                 {col
                                                                     .detected_fields
@@ -1071,7 +1236,7 @@ export default function AppDatabaseImportExport({
                                         </div>
 
                                         {/* Conflict & Deduplication Options */}
-                                        <div className="grid gap-4 rounded-xl border bg-muted/20 p-4 sm:grid-cols-3">
+                                        <div className="grid gap-4 rounded-xl border bg-muted/20 p-4 sm:grid-cols-2">
                                             <div className="space-y-1.5">
                                                 <Label className="text-xs">
                                                     Collections existantes
@@ -1145,6 +1310,41 @@ export default function AppDatabaseImportExport({
 
                                             <div className="space-y-1.5">
                                                 <Label className="text-xs">
+                                                    Règles de sécurité (RLS)
+                                                </Label>
+                                                <Select
+                                                    value={rulesConflictMode}
+                                                    onValueChange={(v) =>
+                                                        setRulesConflictMode(
+                                                            v as
+                                                                | 'keep_existing'
+                                                                | 'overwrite'
+                                                                | 'skip',
+                                                        )
+                                                    }
+                                                >
+                                                    <SelectTrigger className="h-9 text-xs">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="keep_existing">
+                                                            Conserver les règles
+                                                            existantes
+                                                        </SelectItem>
+                                                        <SelectItem value="overwrite">
+                                                            Appliquer / Écraser
+                                                            les règles
+                                                        </SelectItem>
+                                                        <SelectItem value="skip">
+                                                            Ne pas importer les
+                                                            règles
+                                                        </SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+
+                                            <div className="space-y-1.5">
+                                                <Label className="text-xs">
                                                     Documents en doublon
                                                 </Label>
                                                 <Select
@@ -1172,6 +1372,63 @@ export default function AppDatabaseImportExport({
                                                 </Select>
                                             </div>
                                         </div>
+
+                                        {analysis.incoming_database_settings &&
+                                            rulesConflictMode !== 'skip' && (
+                                                <label
+                                                    htmlFor="import-rules-policy"
+                                                    className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-violet-500/20 bg-violet-500/5 px-3 py-2.5 text-xs"
+                                                >
+                                                    <Checkbox
+                                                        id="import-rules-policy"
+                                                        checked={
+                                                            importRulesPolicy
+                                                        }
+                                                        onCheckedChange={(
+                                                            val,
+                                                        ) =>
+                                                            setImportRulesPolicy(
+                                                                val === true,
+                                                            )
+                                                        }
+                                                        className="mt-0.5"
+                                                    />
+                                                    <span className="leading-relaxed">
+                                                        Importer la politique
+                                                        par défaut des règles DB
+                                                        du fichier :{' '}
+                                                        <strong className="font-mono text-violet-700 dark:text-violet-300">
+                                                            {analysis
+                                                                .incoming_database_settings
+                                                                .default_rules_policy ===
+                                                            'deny'
+                                                                ? 'Fermé par défaut (deny)'
+                                                                : 'Ouvert par défaut (open)'}
+                                                        </strong>
+                                                        {analysis.existing_database_settings &&
+                                                            analysis
+                                                                .existing_database_settings
+                                                                .default_rules_policy !==
+                                                                analysis
+                                                                    .incoming_database_settings
+                                                                    .default_rules_policy && (
+                                                                <span className="text-muted-foreground">
+                                                                    {' '}
+                                                                    (actuellement
+                                                                    :{' '}
+                                                                    <code className="font-mono">
+                                                                        {
+                                                                            analysis
+                                                                                .existing_database_settings
+                                                                                .default_rules_policy
+                                                                        }
+                                                                    </code>
+                                                                    )
+                                                                </span>
+                                                            )}
+                                                    </span>
+                                                </label>
+                                            )}
 
                                         <label
                                             htmlFor="import-dedupe-content"
@@ -1236,8 +1493,9 @@ export default function AppDatabaseImportExport({
                                             <code className="font-mono">
                                                 zenbase-database-export
                                             </code>
-                                            ) avec schémas et métadonnées, ou
-                                            fichier JSON simple au format{' '}
+                                            ) avec schémas, règles de sécurité
+                                            RLS et métadonnées, ou fichier JSON
+                                            simple au format{' '}
                                             <code className="font-mono">
                                                 {'{"collection": [{...}]}'}
                                             </code>

@@ -4,6 +4,7 @@ namespace App\Modules\Database\Services;
 
 use App\Models\App;
 use App\Modules\Database\Engines\NoSqlDatabaseEngine;
+use App\Modules\Database\Rules\CollectionRulesService;
 use App\Services\TenantManagerService;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -18,16 +19,21 @@ class DatabaseTransferService
     public function __construct(
         public TenantManagerService $tenantManager,
         public NoSqlDatabaseEngine $engine,
+        public CollectionRulesService $rulesService,
     ) {}
 
     /**
-     * Export selected collections (and optionally their schemas) from an application's tenant SQLite database.
+     * Export selected collections (and optionally their schemas and security rules) from an application's tenant SQLite database.
      *
      * @param  array<int, string>  $collectionNames
      * @return array<string, mixed>
      */
-    public function exportCollections(App $app, array $collectionNames, bool $includeSchemas = true): array
-    {
+    public function exportCollections(
+        App $app,
+        array $collectionNames,
+        bool $includeSchemas = true,
+        bool $includeRules = true,
+    ): array {
         $this->tenantManager->connect($app);
 
         $availableCollections = collect($this->engine->listCollections())->keyBy('name');
@@ -53,6 +59,7 @@ class DatabaseTransferService
 
         foreach ($selected as $name) {
             $schema = $includeSchemas ? $this->engine->getCollectionSchema($name) : null;
+            $rules = $includeRules ? $this->engine->getCollectionRules($name) : null;
 
             $rows = $db->table('records')
                 ->where('collection', $name)
@@ -78,6 +85,7 @@ class DatabaseTransferService
             $exportedCollections[] = [
                 'name' => $name,
                 'schema' => $schema,
+                'rules' => $rules,
                 'records_count' => count($records),
                 'records' => $records,
             ];
@@ -90,6 +98,7 @@ class DatabaseTransferService
                 'id' => $app->id,
                 'name' => $app->name,
             ],
+            'database_settings' => $includeRules ? $app->databaseSettings() : null,
             'exported_at' => now()->toIso8601String(),
             'collections_count' => count($exportedCollections),
             'records_count' => $totalRecords,
@@ -104,11 +113,13 @@ class DatabaseTransferService
      *     format: string,
      *     version: int,
      *     source_app: array{id: string|null, name: string|null}|null,
+     *     database_settings: array{default_rules_policy: 'open'|'deny'}|null,
      *     exported_at: string|null,
      *     warnings: array<int, string>,
      *     collections: array<int, array{
      *         name: string,
      *         schema: array{strict: bool, fields: array<int, array{name: string, type: string, required: bool, default?: mixed, description?: string|null}>}|null,
+     *         rules: array{preset: string, list: string, get: string, create: string, update: string, delete: string}|null,
      *         records: array<int, array{id: string|null, data: array<string, mixed>, created_at: string|null, updated_at: string|null}>
      *     }>
      * }
@@ -137,9 +148,19 @@ class DatabaseTransferService
             ];
         }
 
+        $databaseSettings = null;
+        if (is_array($decoded['database_settings'] ?? null)) {
+            $rawPolicy = $decoded['database_settings']['default_rules_policy'] ?? null;
+            if ($rawPolicy === 'open' || $rawPolicy === 'deny') {
+                $databaseSettings = [
+                    'default_rules_policy' => $rawPolicy,
+                ];
+            }
+        }
+
         $exportedAt = is_string($decoded['exported_at'] ?? null) ? $decoded['exported_at'] : null;
 
-        /** @var array<string, array{name: string, schema: array{strict: bool, fields: array<int, array{name: string, type: string, required: bool, default?: mixed, description?: string|null}>}|null, records: array<int, array{id: string|null, data: array<string, mixed>, created_at: string|null, updated_at: string|null}>}> $normalizedByName */
+        /** @var array<string, array{name: string, schema: array{strict: bool, fields: array<int, array{name: string, type: string, required: bool, default?: mixed, description?: string|null}>}|null, rules: array{preset: string, list: string, get: string, create: string, update: string, delete: string}|null, records: array<int, array{id: string|null, data: array<string, mixed>, created_at: string|null, updated_at: string|null}>}> $normalizedByName */
         $normalizedByName = [];
 
         if (isset($decoded['collections']) && is_array($decoded['collections'])) {
@@ -154,9 +175,10 @@ class DatabaseTransferService
                     $name = $this->validateCollectionName($entry['name']);
                     $rawSchema = is_array($entry['schema'] ?? null) ? $entry['schema'] : null;
                     $schema = $this->engine->normalizeSchema($rawSchema);
+                    $rules = $this->parseCollectionRules($name, $entry['rules'] ?? null);
                     $rawRecords = isset($entry['records']) && is_array($entry['records']) ? $entry['records'] : [];
 
-                    $this->mergeParsedCollection($normalizedByName, $name, $schema, $rawRecords, $warnings);
+                    $this->mergeParsedCollection($normalizedByName, $name, $schema, $rules, $rawRecords, $warnings);
                 }
             } else {
                 foreach ($rawCollections as $collectionName => $entry) {
@@ -167,11 +189,12 @@ class DatabaseTransferService
                     $name = $this->validateCollectionName($collectionName);
                     $rawSchema = is_array($entry) && is_array($entry['schema'] ?? null) ? $entry['schema'] : null;
                     $schema = $this->engine->normalizeSchema($rawSchema);
+                    $rules = is_array($entry) ? $this->parseCollectionRules($name, $entry['rules'] ?? null) : null;
                     $rawRecords = is_array($entry) && isset($entry['records']) && is_array($entry['records'])
                         ? $entry['records']
                         : (is_array($entry) && array_is_list($entry) ? $entry : []);
 
-                    $this->mergeParsedCollection($normalizedByName, $name, $schema, $rawRecords, $warnings);
+                    $this->mergeParsedCollection($normalizedByName, $name, $schema, $rules, $rawRecords, $warnings);
                 }
             }
         } else {
@@ -184,7 +207,7 @@ class DatabaseTransferService
                 }
 
                 $name = $this->validateCollectionName($collectionName);
-                $this->mergeParsedCollection($normalizedByName, $name, null, $entries, $warnings);
+                $this->mergeParsedCollection($normalizedByName, $name, null, null, $entries, $warnings);
             }
         }
 
@@ -196,6 +219,7 @@ class DatabaseTransferService
             'format' => $format,
             'version' => $version,
             'source_app' => $sourceApp,
+            'database_settings' => $databaseSettings,
             'exported_at' => $exportedAt,
             'warnings' => $warnings,
             'collections' => array_values($normalizedByName),
@@ -225,6 +249,7 @@ class DatabaseTransferService
         $totalDuplicateRecords = 0;
         $totalNewRecords = 0;
         $existingCollectionHits = 0;
+        $collectionsWithRulesCount = 0;
 
         foreach ($parsed['collections'] as $collection) {
             $name = $collection['name'];
@@ -238,6 +263,12 @@ class DatabaseTransferService
             /** @var array{strict: bool, fields: array<int, array{name: string, type: string, required: bool, default?: mixed, description?: string|null}>}|null $existingSchema */
             $existingSchema = $exists ? ($existingMeta['schema'] ?? null) : null;
             $incomingSchema = $collection['schema'];
+
+            $existingRules = $exists ? $this->engine->getCollectionRules($name) : null;
+            $incomingRules = $collection['rules'];
+            if ($incomingRules !== null) {
+                $collectionsWithRulesCount++;
+            }
 
             $schemaAnalysis = $this->analyzeSchemaOverlap($existingSchema, $incomingSchema);
 
@@ -329,6 +360,11 @@ class DatabaseTransferService
                 'has_incoming_schema' => $incomingSchema !== null,
                 'has_existing_schema' => $existingSchema !== null,
                 'schema_analysis' => $schemaAnalysis,
+                'has_incoming_rules' => $incomingRules !== null,
+                'has_existing_rules' => $existingRules !== null,
+                'incoming_rules_preset' => $incomingRules['preset'] ?? null,
+                'existing_rules_preset' => $existingRules['preset'] ?? null,
+                'rules_differs' => $incomingRules !== null && $existingRules !== null && $this->rulesDiffer($existingRules, $incomingRules),
                 'detected_fields' => array_slice($detectedFieldList, 0, 50),
                 'active_dedupe_fields' => $collectionDedupeFields,
                 'sample_duplicates' => $sampleDuplicates,
@@ -339,12 +375,15 @@ class DatabaseTransferService
             'format' => $parsed['format'],
             'version' => $parsed['version'],
             'source_app' => $parsed['source_app'],
+            'incoming_database_settings' => $parsed['database_settings'],
+            'existing_database_settings' => $app->databaseSettings(),
             'exported_at' => $parsed['exported_at'],
             'warnings' => $parsed['warnings'],
             'summary' => [
                 'collections_count' => count($analyzedCollections),
                 'existing_collections_count' => $existingCollectionHits,
                 'new_collections_count' => count($analyzedCollections) - $existingCollectionHits,
+                'collections_with_rules_count' => $collectionsWithRulesCount,
                 'incoming_records_count' => $totalIncomingRecords,
                 'duplicate_records_count' => $totalDuplicateRecords,
                 'new_records_count' => $totalNewRecords,
@@ -354,12 +393,14 @@ class DatabaseTransferService
     }
 
     /**
-     * Execute a validated database import with configurable collection, schema, and duplicate-record handling.
+     * Execute a validated database import with configurable collection, schema, rules, and duplicate-record handling.
      *
      * @param  array{
      *     selected_collections?: array<int, string>|null,
      *     collection_conflict_mode?: 'merge'|'skip'|'replace',
      *     schema_conflict_mode?: 'keep_existing'|'merge_fields'|'overwrite',
+     *     rules_conflict_mode?: 'keep_existing'|'overwrite'|'skip',
+     *     import_rules_policy?: bool,
      *     record_duplicate_mode?: 'skip'|'overwrite',
      *     dedupe_by_content?: bool,
      *     dedupe_fields?: array<string, array<int, string>>
@@ -370,6 +411,8 @@ class DatabaseTransferService
      *     collections_replaced: int,
      *     collections_skipped: int,
      *     schemas_updated: int,
+     *     rules_updated: int,
+     *     rules_policy_updated: bool,
      *     records_inserted: int,
      *     records_updated: int,
      *     records_skipped_duplicates: int,
@@ -391,6 +434,8 @@ class DatabaseTransferService
 
         $collectionConflictMode = $options['collection_conflict_mode'] ?? 'merge';
         $schemaConflictMode = $options['schema_conflict_mode'] ?? 'merge_fields';
+        $rulesConflictMode = $options['rules_conflict_mode'] ?? 'keep_existing';
+        $importRulesPolicy = (bool) ($options['import_rules_policy'] ?? false);
         $recordDuplicateMode = $options['record_duplicate_mode'] ?? 'skip';
         $dedupeByContent = (bool) ($options['dedupe_by_content'] ?? true);
         $dedupeFields = $options['dedupe_fields'] ?? [];
@@ -410,6 +455,8 @@ class DatabaseTransferService
             'collections_replaced' => 0,
             'collections_skipped' => 0,
             'schemas_updated' => 0,
+            'rules_updated' => 0,
+            'rules_policy_updated' => false,
             'records_inserted' => 0,
             'records_updated' => 0,
             'records_skipped_duplicates' => 0,
@@ -426,6 +473,7 @@ class DatabaseTransferService
             $existingCollections,
             $collectionConflictMode,
             $schemaConflictMode,
+            $rulesConflictMode,
             $recordDuplicateMode,
             $dedupeByContent,
             $dedupeFields,
@@ -436,6 +484,7 @@ class DatabaseTransferService
             foreach ($collectionsToProcess as $collection) {
                 $name = $collection['name'];
                 $incomingSchema = $collection['schema'];
+                $incomingRules = $collection['rules'];
                 $exists = $existingCollections->has($name);
 
                 $colDetail = [
@@ -445,6 +494,7 @@ class DatabaseTransferService
                     'updated' => 0,
                     'skipped_duplicates' => 0,
                     'schema_action' => 'unchanged',
+                    'rules_action' => 'unchanged',
                 ];
 
                 if ($exists && $collectionConflictMode === 'skip') {
@@ -457,6 +507,8 @@ class DatabaseTransferService
                 }
 
                 if ($exists && $collectionConflictMode === 'replace') {
+                    $previousRules = $this->engine->getCollectionRules($name);
+
                     $this->engine->deleteCollection($name);
                     $this->engine->createCollection($name, $incomingSchema);
                     $report['collections_replaced']++;
@@ -465,6 +517,23 @@ class DatabaseTransferService
                         $report['schemas_updated']++;
                         $colDetail['schema_action'] = 'replaced';
                     }
+
+                    if ($rulesConflictMode === 'skip') {
+                        if ($previousRules !== null) {
+                            $this->engine->updateCollectionRules($name, $previousRules);
+                            $colDetail['rules_action'] = 'kept';
+                        } else {
+                            $colDetail['rules_action'] = 'skipped';
+                        }
+                    } elseif ($rulesConflictMode === 'keep_existing' && $previousRules !== null) {
+                        $this->engine->updateCollectionRules($name, $previousRules);
+                        $colDetail['rules_action'] = 'kept';
+                    } elseif ($incomingRules !== null) {
+                        $this->engine->updateCollectionRules($name, $incomingRules);
+                        $report['rules_updated']++;
+                        $colDetail['rules_action'] = 'replaced';
+                    }
+
                     $exists = false;
                 } elseif (! $exists) {
                     $this->engine->createCollection($name, $incomingSchema);
@@ -473,6 +542,16 @@ class DatabaseTransferService
                     if ($incomingSchema !== null) {
                         $report['schemas_updated']++;
                         $colDetail['schema_action'] = 'created';
+                    }
+
+                    if ($incomingRules !== null) {
+                        if ($rulesConflictMode === 'skip') {
+                            $colDetail['rules_action'] = 'skipped';
+                        } else {
+                            $this->engine->updateCollectionRules($name, $incomingRules);
+                            $report['rules_updated']++;
+                            $colDetail['rules_action'] = 'created';
+                        }
                     }
                 } else {
                     $report['collections_merged']++;
@@ -491,6 +570,22 @@ class DatabaseTransferService
                                 $this->engine->updateCollectionSchema($name, $mergedSchema);
                                 $report['schemas_updated']++;
                                 $colDetail['schema_action'] = 'merged';
+                            }
+                        }
+                    }
+
+                    if ($incomingRules !== null) {
+                        if ($rulesConflictMode === 'skip') {
+                            $colDetail['rules_action'] = 'skipped';
+                        } else {
+                            $existingRules = $this->engine->getCollectionRules($name);
+
+                            if ($rulesConflictMode === 'overwrite' || $existingRules === null) {
+                                $this->engine->updateCollectionRules($name, $incomingRules);
+                                $report['rules_updated']++;
+                                $colDetail['rules_action'] = $existingRules === null ? 'created' : 'overwritten';
+                            } else {
+                                $colDetail['rules_action'] = 'kept';
                             }
                         }
                     }
@@ -600,14 +695,34 @@ class DatabaseTransferService
             }
         });
 
+        if (
+            $importRulesPolicy
+            && $rulesConflictMode !== 'skip'
+            && $parsed['database_settings'] !== null
+        ) {
+            $incomingPolicy = $parsed['database_settings']['default_rules_policy'];
+            $currentPolicy = $app->databaseSettings()['default_rules_policy'];
+
+            if ($incomingPolicy !== $currentPolicy) {
+                $settings = is_array($app->settings) ? $app->settings : [];
+                $databaseSettings = is_array($settings['database'] ?? null) ? $settings['database'] : [];
+                $databaseSettings['default_rules_policy'] = $incomingPolicy;
+                $settings['database'] = $databaseSettings;
+
+                $app->update(['settings' => $settings]);
+                $report['rules_policy_updated'] = true;
+            }
+        }
+
         return $report;
     }
 
     /**
      * Merge a parsed collection into the normalized map, keeping warnings on duplicate collection definitions in the same file.
      *
-     * @param  array<string, array{name: string, schema: array{strict: bool, fields: array<int, array{name: string, type: string, required: bool, default?: mixed, description?: string|null}>}|null, records: array<int, array{id: string|null, data: array<string, mixed>, created_at: string|null, updated_at: string|null}>}>  $normalizedByName
+     * @param  array<string, array{name: string, schema: array{strict: bool, fields: array<int, array{name: string, type: string, required: bool, default?: mixed, description?: string|null}>}|null, rules: array{preset: string, list: string, get: string, create: string, update: string, delete: string}|null, records: array<int, array{id: string|null, data: array<string, mixed>, created_at: string|null, updated_at: string|null}>}>  $normalizedByName
      * @param  array{strict: bool, fields: array<int, array{name: string, type: string, required: bool, default?: mixed, description?: string|null}>}|null  $schema
+     * @param  array{preset: string, list: string, get: string, create: string, update: string, delete: string}|null  $rules
      * @param  array<int, mixed>  $rawRecords
      * @param  array<int, string>  $warnings
      */
@@ -615,6 +730,7 @@ class DatabaseTransferService
         array &$normalizedByName,
         string $name,
         ?array $schema,
+        ?array $rules,
         array $rawRecords,
         array &$warnings,
     ): void {
@@ -671,6 +787,10 @@ class DatabaseTransferService
                     : $schema;
             }
 
+            if ($rules !== null) {
+                $normalizedByName[$name]['rules'] = $rules;
+            }
+
             $normalizedByName[$name]['records'] = [
                 ...$normalizedByName[$name]['records'],
                 ...$records,
@@ -682,8 +802,52 @@ class DatabaseTransferService
         $normalizedByName[$name] = [
             'name' => $name,
             'schema' => $schema,
+            'rules' => $rules,
             'records' => $records,
         ];
+    }
+
+    /**
+     * Parse and validate optional collection security rules from an import entry.
+     *
+     * @return array{preset: string, list: string, get: string, create: string, update: string, delete: string}|null
+     */
+    private function parseCollectionRules(string $collectionName, mixed $rawRules): ?array
+    {
+        if ($rawRules === null) {
+            return null;
+        }
+
+        if (! is_array($rawRules)) {
+            throw new InvalidArgumentException("Règles de sécurité invalides sur la collection « {$collectionName} » : un objet JSON est attendu.");
+        }
+
+        if ($rawRules === []) {
+            return null;
+        }
+
+        try {
+            return $this->rulesService->normalizeAndValidate($rawRules);
+        } catch (InvalidArgumentException $e) {
+            throw new InvalidArgumentException("Règles de sécurité invalides sur la collection « {$collectionName} » : ".$e->getMessage());
+        }
+    }
+
+    /**
+     * Determine whether two normalized collection rule sets differ across CRUD operations.
+     *
+     * @param  array{preset: string, list: string, get: string, create: string, update: string, delete: string}  $existingRules
+     * @param  array{preset: string, list: string, get: string, create: string, update: string, delete: string}  $incomingRules
+     */
+    private function rulesDiffer(array $existingRules, array $incomingRules): bool
+    {
+        foreach (CollectionRulesService::OPERATIONS as $operation) {
+            if ($existingRules[$operation] !== $incomingRules[$operation]) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -3,6 +3,7 @@
 use App\Models\App;
 use App\Models\User;
 use App\Modules\Database\Engines\NoSqlDatabaseEngine;
+use App\Modules\Database\Rules\CollectionRulesService;
 use App\Services\TenantManagerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -273,6 +274,219 @@ test('import execution supports overwriting duplicate records and skipping exist
     $tenantManager->connect($app);
     expect($engine->find('products', 'prod-1')['data']['name'])->toBe('Updated Name');
     expect($engine->count('products'))->toBe(1);
+
+    $tenantManager->deleteDatabase($app);
+});
+
+test('selective json export includes collection security rules and default rules policy when include_rules is enabled', function () {
+    $owner = User::factory()->create();
+    $app = App::factory()->create([
+        'user_id' => $owner->id,
+        'settings' => [
+            'database' => ['default_rules_policy' => 'deny'],
+        ],
+    ]);
+
+    $tenantManager = app(TenantManagerService::class);
+    $engine = app(NoSqlDatabaseEngine::class);
+    $rulesService = app(CollectionRulesService::class);
+    $tenantManager->connect($app);
+
+    $engine->createCollection('notes');
+    $engine->updateCollectionRules('notes', $rulesService->normalizeAndValidate(['preset' => 'owner_only']));
+    $engine->create('notes', ['user_id' => 'u-1', 'title' => 'Secret note'], 'note-1');
+
+    // With rules included (default / explicit 1)
+    $withRulesResponse = $this->actingAs($owner)
+        ->get("/dashboard/apps/{$app->id}/database/export?collections[]=notes&include_schemas=1&include_rules=1");
+
+    $withRulesResponse->assertOk();
+    $withRules = json_decode($withRulesResponse->streamedContent(), true, 512, JSON_THROW_ON_ERROR);
+
+    expect($withRules['database_settings'])->toBe(['default_rules_policy' => 'deny']);
+    expect($withRules['collections'][0]['rules'])->toMatchArray([
+        'preset' => 'owner_only',
+        'list' => 'auth != null && doc.user_id == auth.id',
+        'create' => 'auth != null && input.user_id == auth.id',
+    ]);
+
+    // Without rules (include_rules=0)
+    $withoutRulesResponse = $this->actingAs($owner)
+        ->get("/dashboard/apps/{$app->id}/database/export?collections[]=notes&include_schemas=1&include_rules=0");
+
+    $withoutRulesResponse->assertOk();
+    $withoutRules = json_decode($withoutRulesResponse->streamedContent(), true, 512, JSON_THROW_ON_ERROR);
+
+    expect($withoutRules['database_settings'])->toBeNull();
+    expect($withoutRules['collections'][0]['rules'])->toBeNull();
+
+    $tenantManager->deleteDatabase($app);
+});
+
+test('import preview detects incoming rules and differences and rejects invalid rule expressions', function () {
+    $owner = User::factory()->create();
+    $app = App::factory()->create(['user_id' => $owner->id]);
+
+    $tenantManager = app(TenantManagerService::class);
+    $engine = app(NoSqlDatabaseEngine::class);
+    $rulesService = app(CollectionRulesService::class);
+    $tenantManager->connect($app);
+
+    $engine->createCollection('notes');
+    $engine->updateCollectionRules('notes', $rulesService->normalizeAndValidate(['preset' => 'authenticated_full']));
+
+    $validPayload = json_encode([
+        'format' => 'zenbase-database-export',
+        'version' => 1,
+        'database_settings' => ['default_rules_policy' => 'deny'],
+        'collections' => [
+            [
+                'name' => 'notes',
+                'rules' => ['preset' => 'owner_only'],
+                'records' => [
+                    ['id' => 'note-1', 'data' => ['user_id' => 'u-1', 'title' => 'Hello']],
+                ],
+            ],
+            [
+                'name' => 'articles',
+                'rules' => ['preset' => 'public_read_server_write'],
+                'records' => [],
+            ],
+        ],
+    ], JSON_THROW_ON_ERROR);
+
+    $previewResponse = $this->actingAs($owner)
+        ->postJson("/dashboard/apps/{$app->id}/database/import/preview", [
+            'file' => UploadedFile::fake()->createWithContent('rules-backup.json', $validPayload),
+        ]);
+
+    $previewResponse->assertOk()
+        ->assertJsonPath('incoming_database_settings.default_rules_policy', 'deny')
+        ->assertJsonPath('existing_database_settings.default_rules_policy', 'open')
+        ->assertJsonPath('summary.collections_with_rules_count', 2);
+
+    $notesAnalysis = collect($previewResponse->json('collections'))->firstWhere('name', 'notes');
+    expect($notesAnalysis['has_incoming_rules'])->toBeTrue();
+    expect($notesAnalysis['has_existing_rules'])->toBeTrue();
+    expect($notesAnalysis['incoming_rules_preset'])->toBe('owner_only');
+    expect($notesAnalysis['existing_rules_preset'])->toBe('authenticated_full');
+    expect($notesAnalysis['rules_differs'])->toBeTrue();
+
+    // Invalid rule syntax must be rejected during preview
+    $invalidPayload = json_encode([
+        'format' => 'zenbase-database-export',
+        'version' => 1,
+        'collections' => [
+            [
+                'name' => 'notes',
+                'rules' => [
+                    'list' => 'auth == === broken(',
+                ],
+                'records' => [],
+            ],
+        ],
+    ], JSON_THROW_ON_ERROR);
+
+    $this->actingAs($owner)
+        ->postJson("/dashboard/apps/{$app->id}/database/import/preview", [
+            'file' => UploadedFile::fake()->createWithContent('bad-rules.json', $invalidPayload),
+        ])
+        ->assertStatus(422);
+
+    $tenantManager->deleteDatabase($app);
+});
+
+test('import execution handles rules_conflict_mode (keep_existing, overwrite, skip) and default rules policy', function () {
+    $owner = User::factory()->create();
+    $app = App::factory()->create(['user_id' => $owner->id]);
+
+    $tenantManager = app(TenantManagerService::class);
+    $engine = app(NoSqlDatabaseEngine::class);
+    $rulesService = app(CollectionRulesService::class);
+    $tenantManager->connect($app);
+
+    $engine->createCollection('notes');
+    $engine->updateCollectionRules('notes', $rulesService->normalizeAndValidate(['preset' => 'authenticated_full']));
+
+    $payload = json_encode([
+        'format' => 'zenbase-database-export',
+        'version' => 1,
+        'database_settings' => ['default_rules_policy' => 'deny'],
+        'collections' => [
+            [
+                'name' => 'notes',
+                'rules' => ['preset' => 'owner_only'],
+                'records' => [
+                    ['id' => 'note-1', 'data' => ['user_id' => 'u-1', 'title' => 'Note 1']],
+                ],
+            ],
+            [
+                'name' => 'catalog',
+                'rules' => ['preset' => 'public_read_server_write'],
+                'records' => [
+                    ['id' => 'cat-1', 'data' => ['title' => 'Item 1']],
+                ],
+            ],
+        ],
+    ], JSON_THROW_ON_ERROR);
+
+    // 1. keep_existing: keeps existing rules on "notes", creates rules on new "catalog", does not change policy when import_rules_policy=0
+    $this->actingAs($owner)
+        ->post("/dashboard/apps/{$app->id}/database/import", [
+            'file' => UploadedFile::fake()->createWithContent('rules.json', $payload),
+            'collection_conflict_mode' => 'merge',
+            'rules_conflict_mode' => 'keep_existing',
+            'import_rules_policy' => false,
+        ])
+        ->assertRedirect();
+
+    $app->refresh();
+    $tenantManager->connect($app);
+    expect($app->databaseSettings()['default_rules_policy'])->toBe('open');
+    expect($engine->getCollectionRules('notes')['preset'])->toBe('authenticated_full');
+    expect($engine->getCollectionRules('catalog')['preset'])->toBe('public_read_server_write');
+
+    // 2. overwrite + import_rules_policy=1: overwrites "notes" rules and updates app policy to "deny"
+    $this->actingAs($owner)
+        ->post("/dashboard/apps/{$app->id}/database/import", [
+            'file' => UploadedFile::fake()->createWithContent('rules-overwrite.json', $payload),
+            'collection_conflict_mode' => 'merge',
+            'rules_conflict_mode' => 'overwrite',
+            'import_rules_policy' => true,
+        ])
+        ->assertRedirect();
+
+    $app->refresh();
+    $tenantManager->connect($app);
+    expect($app->databaseSettings()['default_rules_policy'])->toBe('deny');
+    expect($engine->getCollectionRules('notes')['preset'])->toBe('owner_only');
+
+    // 3. skip: ignores incoming rules even for brand-new collections
+    $skipPayload = json_encode([
+        'format' => 'zenbase-database-export',
+        'version' => 1,
+        'database_settings' => ['default_rules_policy' => 'open'],
+        'collections' => [
+            [
+                'name' => 'unprotected_new',
+                'rules' => ['preset' => 'server_only'],
+                'records' => [],
+            ],
+        ],
+    ], JSON_THROW_ON_ERROR);
+
+    $this->actingAs($owner)
+        ->post("/dashboard/apps/{$app->id}/database/import", [
+            'file' => UploadedFile::fake()->createWithContent('rules-skip.json', $skipPayload),
+            'rules_conflict_mode' => 'skip',
+            'import_rules_policy' => true,
+        ])
+        ->assertRedirect();
+
+    $app->refresh();
+    $tenantManager->connect($app);
+    expect($engine->getCollectionRules('unprotected_new'))->toBeNull();
+    expect($app->databaseSettings()['default_rules_policy'])->toBe('deny');
 
     $tenantManager->deleteDatabase($app);
 });

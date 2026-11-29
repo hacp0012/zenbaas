@@ -242,6 +242,7 @@ class ClientAppController extends Controller
 
         return Inertia::render('client/apps/database-import-export', [
             ...$this->buildBaseAppContext($app),
+            'databaseSettings' => $app->databaseSettings(),
         ]);
     }
 

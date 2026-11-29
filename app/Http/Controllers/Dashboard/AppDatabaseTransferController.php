@@ -32,6 +32,7 @@ class AppDatabaseTransferController extends Controller
             'collections' => ['required', 'array', 'min:1'],
             'collections.*' => ['required', 'string', 'max:64', 'regex:/^[a-zA-Z0-9_-]+$/'],
             'include_schemas' => ['sometimes', 'boolean'],
+            'include_rules' => ['sometimes', 'boolean'],
         ], [
             'collections.required' => 'Veuillez sélectionner au moins une collection à exporter.',
             'collections.min' => 'Veuillez sélectionner au moins une collection à exporter.',
@@ -40,9 +41,10 @@ class AppDatabaseTransferController extends Controller
         /** @var array<int, string> $collections */
         $collections = $validated['collections'];
         $includeSchemas = $request->boolean('include_schemas', true);
+        $includeRules = $request->boolean('include_rules', true);
 
         try {
-            $payload = $this->transferService->exportCollections($app, $collections, $includeSchemas);
+            $payload = $this->transferService->exportCollections($app, $collections, $includeSchemas, $includeRules);
         } catch (InvalidArgumentException $e) {
             return back()->withErrors(['collections' => $e->getMessage()])->with('error', $e->getMessage());
         }
@@ -111,6 +113,8 @@ class AppDatabaseTransferController extends Controller
             'selected_collections.*' => ['string', 'max:64', 'regex:/^[a-zA-Z0-9_-]+$/'],
             'collection_conflict_mode' => ['sometimes', 'string', 'in:merge,skip,replace'],
             'schema_conflict_mode' => ['sometimes', 'string', 'in:keep_existing,merge_fields,overwrite'],
+            'rules_conflict_mode' => ['sometimes', 'string', 'in:keep_existing,overwrite,skip'],
+            'import_rules_policy' => ['sometimes', 'boolean'],
             'record_duplicate_mode' => ['sometimes', 'string', 'in:skip,overwrite'],
             'dedupe_by_content' => ['sometimes', 'boolean'],
             'dedupe_fields' => ['sometimes', 'nullable', 'string'],
@@ -135,6 +139,8 @@ class AppDatabaseTransferController extends Controller
         $collectionConflictMode = $validated['collection_conflict_mode'] ?? 'merge';
         /** @var 'keep_existing'|'merge_fields'|'overwrite' $schemaConflictMode */
         $schemaConflictMode = $validated['schema_conflict_mode'] ?? 'merge_fields';
+        /** @var 'keep_existing'|'overwrite'|'skip' $rulesConflictMode */
+        $rulesConflictMode = $validated['rules_conflict_mode'] ?? 'keep_existing';
         /** @var 'skip'|'overwrite' $recordDuplicateMode */
         $recordDuplicateMode = $validated['record_duplicate_mode'] ?? 'skip';
 
@@ -143,6 +149,8 @@ class AppDatabaseTransferController extends Controller
                 'selected_collections' => $selectedCollections,
                 'collection_conflict_mode' => $collectionConflictMode,
                 'schema_conflict_mode' => $schemaConflictMode,
+                'rules_conflict_mode' => $rulesConflictMode,
+                'import_rules_policy' => $request->boolean('import_rules_policy', false),
                 'record_duplicate_mode' => $recordDuplicateMode,
                 'dedupe_by_content' => $request->boolean('dedupe_by_content', true),
                 'dedupe_fields' => $dedupeFields,
@@ -156,6 +164,12 @@ class AppDatabaseTransferController extends Controller
             }
             if ($report['records_skipped_duplicates'] > 0) {
                 $summaryParts[] = "{$report['records_skipped_duplicates']} doublon(s) ignoré(s)";
+            }
+            if ($report['rules_updated'] > 0) {
+                $summaryParts[] = "{$report['rules_updated']} règle(s) appliquée(s)";
+            }
+            if ($report['rules_policy_updated']) {
+                $summaryParts[] = 'politique DB mise à jour';
             }
 
             return redirect()
