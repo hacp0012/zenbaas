@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { LogOut, Settings } from 'lucide-react';
+import { Gauge, LogOut, Settings } from 'lucide-react';
 import {
     DropdownMenuGroup,
     DropdownMenuItem,
@@ -39,6 +39,19 @@ export function UserMenuContent({ user, onLogoutRequest }: Props) {
                         Settings
                     </Link>
                 </DropdownMenuItem>
+                {!user.is_admin && (
+                    <DropdownMenuItem asChild>
+                        <Link
+                            className="block w-full cursor-pointer"
+                            href="/settings/quota"
+                            prefetch
+                            onClick={cleanup}
+                        >
+                            <Gauge className="mr-2" />
+                            Quotas &amp; Validité
+                        </Link>
+                    </DropdownMenuItem>
+                )}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem

@@ -3,9 +3,9 @@ name: zenbase-web-functions
 description: >-
   Guides AI agents when authoring, debugging, deploying, or testing Zenbase Serverless PHP
   Web Functions (Edge Functions). Use when creating or editing PHP functions for a Zenbase
-  app, using $event or $context (database, storage, auth, env, mail, http), resolving sandbox
-  violations or timeouts, or using Zenbase MCP tools (get_function_code, upsert_function,
-  invoke_function).
+  app, using $event or $context (database, storage, auth, env, mail, http, realtime, push),
+  resolving sandbox violations or timeouts, or using Zenbase MCP tools (get_function_code,
+  upsert_function, invoke_function).
 ---
 
 # Zenbase Serverless PHP Web Functions
@@ -87,6 +87,12 @@ return function ($event, $context) {
   - Request methods: `get($url, $query = [])`, `post($url, $data = [])`, `put($url, $data = [])`, `patch($url, $data = [])`, `delete($url, $data = [])`, `request($method, $url, $options = [])` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`). Passing an array `$data` encodes JSON automatically; passing a string sends a raw body; `$options` accepts `query`, `json`, `body`.
   - Returns `['status' => int, 'ok' => bool, 'body' => string, 'json' => mixed, 'headers' => array<string, string[]>]` (response headers lowercased; `body` truncated at **512 KB**).
   - Anti-SSRF rules & quotas: **HTTPS only on port 443** (blocks `http://`, custom ports, and embedded `user:pass@`), blocks local/internal hosts (`localhost`, `*.local`, `*.internal`, `*.home.arpa`, `metadata.google.internal`, etc.) and private/loopback/link-local/CGNAT/reserved IPv4 & IPv6 addresses including DNS resolution, **HTTP redirects disabled** (`withoutRedirecting`), default max **5 requests/invocation** (configurable per app), timeout `1`–`4`s.
+- **`$context->realtime`** (`\Zenbase\RealtimeManager` — ephemeral Realtime Broadcast):
+  - `broadcast(string $channel, string $event, array $payload = []): bool` — publishes an ephemeral Broadcast event to connected clients subscribed to `broadcast:<channel>` (respects the app's `realtime.enabled`, `realtime.allow_broadcast`, and `realtime.max_payload_kb` limits; omits raw BLOB payloads automatically).
+- **`$context->push`** (`\Zenbase\PushManager` — sovereign Zenbase Push notifications):
+  - `send(array $payload): array` — full FCM-like payload (`['to' => ..., 'notification' => ['title', 'body', 'icon', 'click_action'], 'data' => [...], 'priority' => 'normal'|'high', 'ttl' => 86400]`).
+  - Convenience helpers: `sendToToken(string $token, array $notification = [], array $data = [], array $options = []): array`, `sendToTopic(string $topic, array $notification = [], array $data = [], array $options = []): array`, `sendToUser(string $userId, array $notification = [], array $data = [], array $options = []): array`.
+  - Returns `['batch_id', 'targeted', 'delivered_live', 'dispatched_webpush', 'queued', 'failed', 'pruned_devices']`. Dispatches internally without needing `zb_push_key_...`.
 
 ```php
 <?php

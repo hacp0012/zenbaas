@@ -37,6 +37,7 @@ class AdminSettingsController extends Controller
             'default_user_expiration_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'default_user_max_storage_mb' => ['nullable', 'integer', 'min:1', 'max:1048576'],
             'default_user_max_apps' => ['required', 'integer', 'min:1', 'max:1000'],
+            'default_user_max_connections_per_app' => ['sometimes', 'integer', 'min:1', 'max:10000'],
             'default_rate_limit_enabled' => ['required', 'boolean'],
             'default_rate_limit_key_by' => ['required', 'string', 'in:app,ip'],
             'default_api_rate_limit' => ['required', 'integer', 'min:10', 'max:10000'],
@@ -49,9 +50,32 @@ class AdminSettingsController extends Controller
             'default_function_mail_max_recipients' => ['sometimes', 'integer', 'min:1', 'max:50'],
             'default_function_http_per_invocation' => ['sometimes', 'integer', 'min:1', 'max:25'],
             'default_function_http_timeout_seconds' => ['sometimes', 'integer', 'min:1', 'max:4'],
+            'default_realtime_enabled' => ['sometimes', 'boolean'],
+            'default_realtime_max_connections' => ['sometimes', 'integer', 'min:1', 'max:10000'],
+            'default_realtime_max_payload_kb' => ['sometimes', 'integer', 'min:1', 'max:256'],
+            'default_realtime_require_auth' => ['sometimes', 'boolean'],
+            'default_push_enabled' => ['sometimes', 'boolean'],
+            'default_push_max_devices' => ['sometimes', 'integer', 'min:1', 'max:100000'],
+            'default_push_default_ttl_seconds' => ['sometimes', 'integer', 'min:60', 'max:2419200'],
+            'default_push_require_auth_to_register' => ['sometimes', 'boolean'],
+            'default_push_allow_secret_key_send' => ['sometimes', 'boolean'],
+            'default_push_vapid_subject' => ['sometimes', 'string', 'max:160'],
+            'support_email' => ['sometimes', 'nullable', 'string', 'email', 'max:255'],
         ]);
 
         $current = PlatformSetting::allSettings();
+
+        $supportEmail = array_key_exists('support_email', $validated)
+            ? (is_string($validated['support_email']) && trim($validated['support_email']) !== ''
+                ? mb_strtolower(trim($validated['support_email']))
+                : null)
+            : $current['support_email'];
+
+        $vapidSubject = array_key_exists('default_push_vapid_subject', $validated)
+            && is_string($validated['default_push_vapid_subject'])
+            && trim($validated['default_push_vapid_subject']) !== ''
+            ? trim($validated['default_push_vapid_subject'])
+            : $current['default_push_vapid_subject'];
 
         PlatformSetting::saveSettings([
             'default_user_expiration_days' => $validated['default_user_expiration_days'] !== null
@@ -61,6 +85,7 @@ class AdminSettingsController extends Controller
                 ? (int) $validated['default_user_max_storage_mb']
                 : null,
             'default_user_max_apps' => (int) $validated['default_user_max_apps'],
+            'default_user_max_connections_per_app' => (int) ($validated['default_user_max_connections_per_app'] ?? $current['default_user_max_connections_per_app']),
             'default_rate_limit_enabled' => (bool) $validated['default_rate_limit_enabled'],
             'default_rate_limit_key_by' => $validated['default_rate_limit_key_by'] === 'ip' ? 'ip' : 'app',
             'default_api_rate_limit' => (int) $validated['default_api_rate_limit'],
@@ -73,6 +98,27 @@ class AdminSettingsController extends Controller
             'default_function_mail_max_recipients' => (int) ($validated['default_function_mail_max_recipients'] ?? $current['default_function_mail_max_recipients']),
             'default_function_http_per_invocation' => (int) ($validated['default_function_http_per_invocation'] ?? $current['default_function_http_per_invocation']),
             'default_function_http_timeout_seconds' => (int) ($validated['default_function_http_timeout_seconds'] ?? $current['default_function_http_timeout_seconds']),
+            'default_realtime_enabled' => array_key_exists('default_realtime_enabled', $validated)
+                ? (bool) $validated['default_realtime_enabled']
+                : $current['default_realtime_enabled'],
+            'default_realtime_max_connections' => (int) ($validated['default_realtime_max_connections'] ?? $current['default_realtime_max_connections']),
+            'default_realtime_max_payload_kb' => (int) ($validated['default_realtime_max_payload_kb'] ?? $current['default_realtime_max_payload_kb']),
+            'default_realtime_require_auth' => array_key_exists('default_realtime_require_auth', $validated)
+                ? (bool) $validated['default_realtime_require_auth']
+                : $current['default_realtime_require_auth'],
+            'default_push_enabled' => array_key_exists('default_push_enabled', $validated)
+                ? (bool) $validated['default_push_enabled']
+                : $current['default_push_enabled'],
+            'default_push_max_devices' => (int) ($validated['default_push_max_devices'] ?? $current['default_push_max_devices']),
+            'default_push_default_ttl_seconds' => (int) ($validated['default_push_default_ttl_seconds'] ?? $current['default_push_default_ttl_seconds']),
+            'default_push_require_auth_to_register' => array_key_exists('default_push_require_auth_to_register', $validated)
+                ? (bool) $validated['default_push_require_auth_to_register']
+                : $current['default_push_require_auth_to_register'],
+            'default_push_allow_secret_key_send' => array_key_exists('default_push_allow_secret_key_send', $validated)
+                ? (bool) $validated['default_push_allow_secret_key_send']
+                : $current['default_push_allow_secret_key_send'],
+            'default_push_vapid_subject' => $vapidSubject,
+            'support_email' => $supportEmail,
         ]);
 
         return back()->with('success', 'Configurations globales par défaut enregistrées avec succès.');

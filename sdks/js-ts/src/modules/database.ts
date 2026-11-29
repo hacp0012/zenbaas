@@ -1,4 +1,5 @@
 import type { HttpClient } from '../core/http-client.js';
+import type { RealtimeModule } from './realtime.js';
 import type {
     FilterOperator,
     QueryFilter,
@@ -9,6 +10,8 @@ import type {
     ZenbasePaginatedResult,
     ZenbasePaginateOptions,
     ZenbaseQueryResult,
+    ZenbaseRealtimeDbEvent,
+    ZenbaseRealtimeSubscribeOptions,
     ZenbaseResponse,
 } from '../types/index.js';
 
@@ -168,6 +171,7 @@ export class CollectionQueryBuilder<T = Record<string, unknown>> {
     constructor(
         private readonly http: HttpClient,
         private readonly collectionName: string,
+        private readonly realtime?: RealtimeModule,
     ) {}
 
     /**
@@ -472,6 +476,30 @@ export class CollectionQueryBuilder<T = Record<string, unknown>> {
     }
 
     /**
+     * S'abonne en temps réel aux mutations (`record.created`, `record.updated`, `record.deleted`) de cette collection,
+     * en transmettant automatiquement les filtres `.where(...)` déjà configurés.
+     */
+    public async subscribe(
+        callback: (event: ZenbaseRealtimeDbEvent<T>) => void,
+        options: Omit<ZenbaseRealtimeSubscribeOptions, 'filters'> & {
+            filters?: QueryFilter[];
+        } = {},
+    ): Promise<() => void> {
+        if (!this.realtime) {
+            throw new Error(
+                '[Zenbase SDK] RealtimeModule n\'est pas attaché à cette instance DatabaseModule.',
+            );
+        }
+
+        const mergedFilters = [...this.filters, ...(options.filters ?? [])];
+
+        return this.realtime.subscribeCollection<T>(this.collectionName, callback, {
+            ...options,
+            filters: mergedFilters.length > 0 ? mergedFilters : undefined,
+        });
+    }
+
+    /**
      * Supprime cette collection ainsi que tous ses documents.
      */
     public async deleteCollection(): Promise<
@@ -487,13 +515,16 @@ export class CollectionQueryBuilder<T = Record<string, unknown>> {
 export class DatabaseModule {
     public readonly blob = ZenbaseBlob;
 
-    constructor(private readonly http: HttpClient) {}
+    constructor(
+        private readonly http: HttpClient,
+        private readonly realtime?: RealtimeModule,
+    ) {}
 
     /**
      * Sélectionne une collection NoSQL pour construire une requête ou insérer un document.
      */
     public collection<T = Record<string, unknown>>(name: string): CollectionQueryBuilder<T> {
-        return new CollectionQueryBuilder<T>(this.http, name);
+        return new CollectionQueryBuilder<T>(this.http, name, this.realtime);
     }
 
     /**

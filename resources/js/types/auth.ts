@@ -7,6 +7,7 @@ export type User = {
     is_suspended?: boolean;
     max_apps?: number;
     max_storage_mb?: number | null;
+    max_connections_per_app?: number;
     used_storage_bytes?: number;
     expires_at?: string | null;
     apps_count?: number;
@@ -85,6 +86,101 @@ export type ZenbaseMcpSettings = {
     allow_functions: boolean;
     allow_auth_management: boolean;
     allow_storage_write: boolean;
+    allow_realtime_push: boolean;
+};
+
+export type ZenbaseRealtimeSettings = {
+    enabled: boolean;
+    allow_db_events: boolean;
+    allow_presence: boolean;
+    allow_broadcast: boolean;
+    require_auth: boolean;
+    allowed_collections: string[];
+    max_connections: number;
+    max_payload_kb: number;
+};
+
+export type ZenbaseRealtimeStats = {
+    ws_connections: number;
+    sse_connections: number;
+    total_connections: number;
+    channels_count: number;
+    presence_members_count: number;
+    uptime_seconds: number;
+};
+
+export type ZenbaseRealtimeServerStatus = {
+    configured: boolean;
+    online: boolean;
+    ws_url: string;
+    sse_url: string;
+    stats: ZenbaseRealtimeStats | null;
+};
+
+export type ZenbasePushSettings = {
+    enabled: boolean;
+    require_auth_to_register: boolean;
+    allow_secret_key_send: boolean;
+    allow_public_key_send: boolean;
+    allow_web_push: boolean;
+    allow_ws_push: boolean;
+    allow_unifiedpush: boolean;
+    default_ttl_seconds: number;
+    max_devices: number;
+    vapid_subject: string;
+    vapid_public_key: string | null;
+};
+
+export type ZenbasePushDevice = {
+    id: string;
+    token: string;
+    user_id: string | null;
+    platform: string;
+    device_name: string | null;
+    topics: string[];
+    last_seq_acked: number;
+    last_seen_at: string | null;
+    created_at: string | null;
+};
+
+export type ZenbasePushTopic = {
+    topic: string;
+    subscribers_count: number;
+};
+
+export type ZenbasePushMessageRecord = {
+    id: string;
+    seq: number;
+    batch_id: string;
+    device_token: string;
+    notification: {
+        title: string | null;
+        body: string | null;
+        icon: string | null;
+        click_action: string | null;
+    };
+    data: Record<string, unknown>;
+    priority: string;
+    status: string;
+    transport_used: string | null;
+    error_message: string | null;
+    expires_at: string | null;
+    delivered_at: string | null;
+    acked_at: string | null;
+    created_at: string | null;
+};
+
+export type ZenbasePushOverview = {
+    stats: {
+        devices_count: number;
+        topics_count: number;
+        delivered_count: number;
+        queued_count: number;
+        failed_count: number;
+    };
+    devices: ZenbasePushDevice[];
+    topics: ZenbasePushTopic[];
+    recent_messages: ZenbasePushMessageRecord[];
 };
 
 export type ZenbaseRateLimitSettings = {
@@ -145,6 +241,7 @@ export type ZenbaseApp = {
     description: string | null;
     public_key: string;
     secret_key?: string;
+    push_key?: string | null;
     api_calls_count: number;
     collections_count?: number;
     tenant_users_count?: number;
@@ -165,6 +262,8 @@ export type ZenbaseApp = {
     files?: ZenbaseFile[];
     functions?: ZenbaseFunction[];
     mcp_settings?: ZenbaseMcpSettings;
+    realtime_settings?: ZenbaseRealtimeSettings;
+    push_settings?: ZenbasePushSettings;
     rate_limits?: ZenbaseRateLimitSettings;
 };
 
@@ -189,10 +288,37 @@ export type ZenbaseCollectionSchema = {
     fields: ZenbaseSchemaField[];
 };
 
+export type ZenbaseCollectionRules = {
+    preset: string;
+    list: string;
+    get: string;
+    create: string;
+    update: string;
+    delete: string;
+};
+
+export type ZenbaseRulePreset = {
+    key: string;
+    label: string;
+    description: string;
+    rules: {
+        list: string;
+        get: string;
+        create: string;
+        update: string;
+        delete: string;
+    };
+};
+
+export type ZenbaseDatabaseSettings = {
+    default_rules_policy: 'open' | 'deny';
+};
+
 export type ZenbaseCollectionInfo = {
     name: string;
     count: number;
     schema?: ZenbaseCollectionSchema | null;
+    rules?: ZenbaseCollectionRules | null;
     created_at: string | null;
 };
 

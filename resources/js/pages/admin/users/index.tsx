@@ -15,6 +15,7 @@ import {
     Search,
     Settings2,
     ShieldAlert,
+    Smartphone,
     Trash2,
     UserPlus,
     Users,
@@ -56,6 +57,7 @@ type AdminUserRow = {
     is_expired: boolean;
     max_apps: number;
     max_storage_mb: number | null;
+    max_connections_per_app: number;
     used_storage_bytes: number;
     expires_at: string | null;
     apps_count: number;
@@ -171,7 +173,9 @@ export default function AdminUsersIndex({
         filters.sort !== 'created_at' ||
         filters.direction !== 'desc';
 
-    function applyFilters(overrides: Partial<UsersFilters & { page?: number }>) {
+    function applyFilters(
+        overrides: Partial<UsersFilters & { page?: number }>,
+    ) {
         const nextQuery: Record<string, string | number> = {
             search: overrides.search ?? searchInput,
             role: overrides.role ?? roleFilter,
@@ -242,6 +246,8 @@ export default function AdminUsersIndex({
         email: '',
     });
     const [quotaMaxApps, setQuotaMaxApps] = useState<number>(1);
+    const [quotaMaxConnectionsPerApp, setQuotaMaxConnectionsPerApp] =
+        useState<number>(100);
     const [quotaUnlimitedStorage, setQuotaUnlimitedStorage] =
         useState<boolean>(false);
     const [quotaMaxStorageMb, setQuotaMaxStorageMb] = useState<number>(100);
@@ -306,6 +312,7 @@ export default function AdminUsersIndex({
     function openQuotaModal(user: AdminUserRow) {
         setUserToEditQuota(user);
         setQuotaMaxApps(user.max_apps ?? 1);
+        setQuotaMaxConnectionsPerApp(user.max_connections_per_app ?? 100);
         if (user.max_storage_mb === null || user.max_storage_mb === undefined) {
             setQuotaUnlimitedStorage(true);
             setQuotaMaxStorageMb(100);
@@ -331,6 +338,10 @@ export default function AdminUsersIndex({
             `/admin/users/${userToEditQuota.id}/quota`,
             {
                 max_apps: Math.max(1, Number(quotaMaxApps) || 1),
+                max_connections_per_app: Math.max(
+                    1,
+                    Math.min(10000, Number(quotaMaxConnectionsPerApp) || 100),
+                ),
                 max_storage_mb: quotaUnlimitedStorage
                     ? null
                     : Math.max(1, Number(quotaMaxStorageMb) || 100),
@@ -838,224 +849,237 @@ export default function AdminUsersIndex({
                                         </thead>
                                         <tbody className="divide-y divide-border/50">
                                             {users.items.map((user) => {
-                                            const isSelf =
-                                                auth.user.id === user.id;
+                                                const isSelf =
+                                                    auth.user.id === user.id;
 
-                                            return (
-                                                <tr
-                                                    key={user.id}
-                                                    className="hover:bg-muted/40"
-                                                >
-                                                    <td className="py-3">
-                                                        <div className="flex items-center gap-2 font-semibold">
-                                                            <span>
-                                                                {user.name}
-                                                            </span>
-                                                            {user.is_admin ? (
-                                                                <Badge className="bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">
-                                                                    Super-Admin
-                                                                </Badge>
-                                                            ) : (
-                                                                <Badge
-                                                                    variant="secondary"
-                                                                    className="text-[10px]"
-                                                                >
-                                                                    Client
-                                                                </Badge>
-                                                            )}
-                                                        </div>
-                                                        <div className="text-xs text-muted-foreground">
-                                                            {user.email}
-                                                        </div>
-                                                        {user.created_at && (
-                                                            <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground/80">
-                                                                <Calendar className="size-3" />
+                                                return (
+                                                    <tr
+                                                        key={user.id}
+                                                        className="hover:bg-muted/40"
+                                                    >
+                                                        <td className="py-3">
+                                                            <div className="flex items-center gap-2 font-semibold">
                                                                 <span>
-                                                                    Créé le{' '}
-                                                                    {new Date(
-                                                                        user.created_at,
-                                                                    ).toLocaleDateString(
-                                                                        'fr-FR',
-                                                                    )}
+                                                                    {user.name}
                                                                 </span>
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    <td className="py-3">
-                                                        <div className="flex flex-col gap-1">
-                                                            <div>
-                                                                {user.is_suspended ? (
-                                                                    <Badge variant="destructive">
-                                                                        {user.is_expired
-                                                                            ? 'Suspendu (Expiré)'
-                                                                            : 'Suspendu'}
+                                                                {user.is_admin ? (
+                                                                    <Badge className="bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">
+                                                                        Super-Admin
                                                                     </Badge>
                                                                 ) : (
-                                                                    <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                                                                        Actif
+                                                                    <Badge
+                                                                        variant="secondary"
+                                                                        className="text-[10px]"
+                                                                    >
+                                                                        Client
                                                                     </Badge>
                                                                 )}
                                                             </div>
-                                                            {!user.is_admin && (
-                                                                <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                                                                    <CalendarClock className="size-3" />
-                                                                    {user.expires_at ? (
-                                                                        <span className="font-mono">
-                                                                            Expire
-                                                                            :{' '}
-                                                                            {new Date(
-                                                                                user.expires_at,
-                                                                            ).toLocaleDateString(
-                                                                                'fr-FR',
-                                                                            )}
-                                                                        </span>
-                                                                    ) : (
-                                                                        <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                                                                            <InfinityIcon className="size-3" />
-                                                                            Infini
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                    <td className="py-3 text-xs">
-                                                        {user.is_admin ? (
-                                                            <span className="text-muted-foreground">
-                                                                Supervision
-                                                                globale
-                                                            </span>
-                                                        ) : (
-                                                            <div className="space-y-1">
-                                                                <div className="flex items-center gap-1 font-mono font-medium">
-                                                                    <Layers className="size-3.5 text-emerald-600" />
+                                                            <div className="text-xs text-muted-foreground">
+                                                                {user.email}
+                                                            </div>
+                                                            {user.created_at && (
+                                                                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground/80">
+                                                                    <Calendar className="size-3" />
                                                                     <span>
-                                                                        {
-                                                                            user.apps_count
-                                                                        }{' '}
-                                                                        /{' '}
-                                                                        {user.max_apps ??
-                                                                            1}{' '}
-                                                                        app(s)
-                                                                    </span>
-                                                                </div>
-                                                                <div className="flex items-center gap-1 font-mono text-[11px]">
-                                                                    <HardDrive className="size-3 text-amber-500" />
-                                                                    <span>
-                                                                        {formatBytes(
-                                                                            user.used_storage_bytes ??
-                                                                                0,
-                                                                        )}{' '}
-                                                                        /{' '}
-                                                                        {formatStorageLimitMb(
-                                                                            user.max_storage_mb,
+                                                                        Créé le{' '}
+                                                                        {new Date(
+                                                                            user.created_at,
+                                                                        ).toLocaleDateString(
+                                                                            'fr-FR',
                                                                         )}
                                                                     </span>
                                                                 </div>
-                                                                {user.max_storage_mb !==
-                                                                    null && (
-                                                                    <div className="h-1.5 w-32 overflow-hidden rounded-full bg-muted">
-                                                                        <div
-                                                                            className={`h-full rounded-full transition-all ${
-                                                                                (user.used_storage_bytes ??
-                                                                                    0) /
-                                                                                    (user.max_storage_mb *
-                                                                                        1024 *
-                                                                                        1024) >=
-                                                                                0.9
-                                                                                    ? 'bg-red-500'
-                                                                                    : 'bg-emerald-500'
-                                                                            }`}
-                                                                            style={{
-                                                                                width: `${Math.min(100, Math.round(((user.used_storage_bytes ?? 0) / (user.max_storage_mb * 1024 * 1024)) * 100))}%`,
-                                                                            }}
-                                                                        />
+                                                            )}
+                                                        </td>
+                                                        <td className="py-3">
+                                                            <div className="flex flex-col gap-1">
+                                                                <div>
+                                                                    {user.is_suspended ? (
+                                                                        <Badge variant="destructive">
+                                                                            {user.is_expired
+                                                                                ? 'Suspendu (Expiré)'
+                                                                                : 'Suspendu'}
+                                                                        </Badge>
+                                                                    ) : (
+                                                                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                                                            Actif
+                                                                        </Badge>
+                                                                    )}
+                                                                </div>
+                                                                {!user.is_admin && (
+                                                                    <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                                                                        <CalendarClock className="size-3" />
+                                                                        {user.expires_at ? (
+                                                                            <span className="font-mono">
+                                                                                Expire
+                                                                                :{' '}
+                                                                                {new Date(
+                                                                                    user.expires_at,
+                                                                                ).toLocaleDateString(
+                                                                                    'fr-FR',
+                                                                                )}
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                                                                                <InfinityIcon className="size-3" />
+                                                                                Infini
+                                                                            </span>
+                                                                        )}
                                                                     </div>
                                                                 )}
-                                                                <div className="text-[11px] text-muted-foreground">
-                                                                    {user.total_api_calls.toLocaleString()}{' '}
-                                                                    appels API
-                                                                </div>
                                                             </div>
-                                                        )}
-                                                    </td>
-                                                    <td className="py-3 text-right">
-                                                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
-                                                                onClick={() =>
-                                                                    openEditProfileModal(
-                                                                        user,
-                                                                    )
-                                                                }
-                                                                title="Modifier le nom et l'adresse e-mail"
-                                                            >
-                                                                <Pencil className="mr-1 size-3.5 text-sky-600 dark:text-sky-400" />
-                                                                Modifier
-                                                            </Button>
-                                                            {isSelf ? (
-                                                                <span className="px-1 text-xs text-muted-foreground">
-                                                                    Vous-même
+                                                        </td>
+                                                        <td className="py-3 text-xs">
+                                                            {user.is_admin ? (
+                                                                <span className="text-muted-foreground">
+                                                                    Supervision
+                                                                    globale
                                                                 </span>
                                                             ) : (
-                                                                <>
-                                                                    {!user.is_admin && (
+                                                                <div className="space-y-1">
+                                                                    <div className="flex items-center gap-1 font-mono font-medium">
+                                                                        <Layers className="size-3.5 text-emerald-600" />
+                                                                        <span>
+                                                                            {
+                                                                                user.apps_count
+                                                                            }{' '}
+                                                                            /{' '}
+                                                                            {user.max_apps ??
+                                                                                1}{' '}
+                                                                            app(s)
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="flex items-center gap-1 font-mono text-[11px]">
+                                                                        <HardDrive className="size-3 text-amber-500" />
+                                                                        <span>
+                                                                            {formatBytes(
+                                                                                user.used_storage_bytes ??
+                                                                                    0,
+                                                                            )}{' '}
+                                                                            /{' '}
+                                                                            {formatStorageLimitMb(
+                                                                                user.max_storage_mb,
+                                                                            )}
+                                                                        </span>
+                                                                    </div>
+                                                                    {user.max_storage_mb !==
+                                                                        null && (
+                                                                        <div className="h-1.5 w-32 overflow-hidden rounded-full bg-muted">
+                                                                            <div
+                                                                                className={`h-full rounded-full transition-all ${
+                                                                                    (user.used_storage_bytes ??
+                                                                                        0) /
+                                                                                        (user.max_storage_mb *
+                                                                                            1024 *
+                                                                                            1024) >=
+                                                                                    0.9
+                                                                                        ? 'bg-red-500'
+                                                                                        : 'bg-emerald-500'
+                                                                                }`}
+                                                                                style={{
+                                                                                    width: `${Math.min(100, Math.round(((user.used_storage_bytes ?? 0) / (user.max_storage_mb * 1024 * 1024)) * 100))}%`,
+                                                                                }}
+                                                                            />
+                                                                        </div>
+                                                                    )}
+                                                                    <div className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                                                                        <Smartphone className="size-3 text-blue-500" />
+                                                                        <span>
+                                                                            {(
+                                                                                user.max_connections_per_app ??
+                                                                                100
+                                                                            ).toLocaleString(
+                                                                                'fr-FR',
+                                                                            )}{' '}
+                                                                            conn./app
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="text-[11px] text-muted-foreground">
+                                                                        {user.total_api_calls.toLocaleString()}{' '}
+                                                                        appels
+                                                                        API
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-3 text-right">
+                                                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    onClick={() =>
+                                                                        openEditProfileModal(
+                                                                            user,
+                                                                        )
+                                                                    }
+                                                                    title="Modifier le nom et l'adresse e-mail"
+                                                                >
+                                                                    <Pencil className="mr-1 size-3.5 text-sky-600 dark:text-sky-400" />
+                                                                    Modifier
+                                                                </Button>
+                                                                {isSelf ? (
+                                                                    <span className="px-1 text-xs text-muted-foreground">
+                                                                        Vous-même
+                                                                    </span>
+                                                                ) : (
+                                                                    <>
+                                                                        {!user.is_admin && (
+                                                                            <Button
+                                                                                size="sm"
+                                                                                variant="outline"
+                                                                                onClick={() =>
+                                                                                    openQuotaModal(
+                                                                                        user,
+                                                                                    )
+                                                                                }
+                                                                                title="Configurer quota d'apps et date d'expiration"
+                                                                            >
+                                                                                <Settings2 className="mr-1 size-3.5 text-emerald-600" />
+                                                                                Quota
+                                                                                &amp;
+                                                                                Expiration
+                                                                            </Button>
+                                                                        )}
                                                                         <Button
                                                                             size="sm"
                                                                             variant="outline"
                                                                             onClick={() =>
-                                                                                openQuotaModal(
+                                                                                setUserToToggle(
                                                                                     user,
                                                                                 )
                                                                             }
-                                                                            title="Configurer quota d'apps et date d'expiration"
                                                                         >
-                                                                            <Settings2 className="mr-1 size-3.5 text-emerald-600" />
-                                                                            Quota
-                                                                            &amp;
-                                                                            Expiration
+                                                                            {user.is_suspended ? (
+                                                                                <>
+                                                                                    <CheckCircle2 className="mr-1 size-3.5 text-emerald-600" />
+                                                                                    Réactiver
+                                                                                </>
+                                                                            ) : (
+                                                                                <>
+                                                                                    <Ban className="mr-1 size-3.5 text-amber-600" />
+                                                                                    Suspendre
+                                                                                </>
+                                                                            )}
                                                                         </Button>
-                                                                    )}
-                                                                    <Button
-                                                                        size="sm"
-                                                                        variant="outline"
-                                                                        onClick={() =>
-                                                                            setUserToToggle(
-                                                                                user,
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        {user.is_suspended ? (
-                                                                            <>
-                                                                                <CheckCircle2 className="mr-1 size-3.5 text-emerald-600" />
-                                                                                Réactiver
-                                                                            </>
-                                                                        ) : (
-                                                                            <>
-                                                                                <Ban className="mr-1 size-3.5 text-amber-600" />
-                                                                                Suspendre
-                                                                            </>
-                                                                        )}
-                                                                    </Button>
-                                                                    <Button
-                                                                        size="sm"
-                                                                        variant="destructive"
-                                                                        onClick={() =>
-                                                                            setUserToDelete(
-                                                                                user,
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        <Trash2 className="size-3.5" />
-                                                                    </Button>
-                                                                </>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
+                                                                        <Button
+                                                                            size="sm"
+                                                                            variant="destructive"
+                                                                            onClick={() =>
+                                                                                setUserToDelete(
+                                                                                    user,
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            <Trash2 className="size-3.5" />
+                                                                        </Button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
                                         </tbody>
                                     </table>
                                 </div>
@@ -1216,94 +1240,42 @@ export default function AdminUsersIndex({
                     }
                 }}
             >
-                <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
+                <DialogContent className="flex max-h-[88vh] w-[95vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+                    <DialogHeader className="shrink-0 border-b px-6 py-4">
                         <DialogTitle>
-                            Quotas & Expiration — {userToEditQuota?.name}
+                            Quotas, Connexions &amp; Expiration —{' '}
+                            {userToEditQuota?.name}
                         </DialogTitle>
                         <DialogDescription>
-                            Définissez le nombre maximal d&apos;applications que{' '}
+                            Définissez les limites de ressources pour{' '}
                             <span className="font-mono">
                                 {userToEditQuota?.email}
                             </span>{' '}
-                            peut créer ainsi que la date d&apos;expiration du
-                            compte.
+                            (applications, connexions simultanées par app,
+                            stockage et date d&apos;expiration).
                         </DialogDescription>
                     </DialogHeader>
-                    <form onSubmit={handleSaveQuota} className="space-y-4">
-                        <div className="space-y-1.5">
-                            <Label htmlFor="edit-max-apps">
-                                Nombre maximal d&apos;applications autorisées
-                            </Label>
-                            <Input
-                                id="edit-max-apps"
-                                type="number"
-                                min={1}
-                                max={1000}
-                                value={quotaMaxApps}
-                                onChange={(e) =>
-                                    setQuotaMaxApps(
-                                        Math.max(
-                                            1,
-                                            Number(e.target.value) || 1,
-                                        ),
-                                    )
-                                }
-                                className="font-mono"
-                                required
-                            />
-                            <p className="text-xs text-muted-foreground">
-                                Actuellement :{' '}
-                                {userToEditQuota?.apps_count ?? 0}{' '}
-                                application(s) créée(s). Par défaut : 1.
-                            </p>
-                        </div>
-
-                        <div className="space-y-2 rounded-xl bg-muted/40 p-3.5">
-                            <div className="flex items-center justify-between">
-                                <Label
-                                    htmlFor="edit-max-storage-mb"
-                                    className="text-xs font-semibold"
-                                >
-                                    Espace de stockage maximal (Mo)
-                                </Label>
-                                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                                    <input
-                                        type="checkbox"
-                                        checked={quotaUnlimitedStorage}
-                                        onChange={(e) =>
-                                            setQuotaUnlimitedStorage(
-                                                e.target.checked,
-                                            )
-                                        }
-                                        className="size-3.5 rounded"
-                                    />
-                                    <span>Stockage illimité</span>
-                                </label>
-                            </div>
-
-                            {quotaUnlimitedStorage ? (
-                                <p className="text-xs text-muted-foreground">
-                                    Aucune limite de stockage imposée à ce
-                                    client. Actuellement utilisé :{' '}
-                                    <span className="font-mono font-medium text-foreground">
-                                        {formatBytes(
-                                            userToEditQuota?.used_storage_bytes ??
-                                                0,
-                                        )}
-                                    </span>
-                                    .
-                                </p>
-                            ) : (
-                                <div className="space-y-2">
+                    <form
+                        onSubmit={handleSaveQuota}
+                        className="flex min-h-0 flex-1 flex-col"
+                    >
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-1.5 rounded-xl bg-muted/40 p-3.5">
+                                    <Label
+                                        htmlFor="edit-max-apps"
+                                        className="text-xs font-semibold"
+                                    >
+                                        Nombre maximal d&apos;applications
+                                    </Label>
                                     <Input
-                                        id="edit-max-storage-mb"
+                                        id="edit-max-apps"
                                         type="number"
                                         min={1}
-                                        max={1048576}
-                                        value={quotaMaxStorageMb}
+                                        max={1000}
+                                        value={quotaMaxApps}
                                         onChange={(e) =>
-                                            setQuotaMaxStorageMb(
+                                            setQuotaMaxApps(
                                                 Math.max(
                                                     1,
                                                     Number(e.target.value) || 1,
@@ -1311,93 +1283,226 @@ export default function AdminUsersIndex({
                                             )
                                         }
                                         className="font-mono text-xs"
-                                        required={!quotaUnlimitedStorage}
+                                        required
+                                    />
+                                    <p className="text-[11px] text-muted-foreground">
+                                        Actuellement :{' '}
+                                        {userToEditQuota?.apps_count ?? 0}{' '}
+                                        application(s) créée(s).
+                                    </p>
+                                </div>
+
+                                <div className="space-y-2 rounded-xl bg-muted/40 p-3.5">
+                                    <Label
+                                        htmlFor="edit-max-connections"
+                                        className="text-xs font-semibold"
+                                    >
+                                        Connexions simultanées max / app
+                                    </Label>
+                                    <Input
+                                        id="edit-max-connections"
+                                        type="number"
+                                        min={1}
+                                        max={10000}
+                                        value={quotaMaxConnectionsPerApp}
+                                        onChange={(e) =>
+                                            setQuotaMaxConnectionsPerApp(
+                                                Math.max(
+                                                    1,
+                                                    Math.min(
+                                                        10000,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 1,
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                        className="font-mono text-xs"
+                                        required
                                     />
                                     <div className="flex flex-wrap gap-1.5">
-                                        {STORAGE_PRESETS_MB.map((preset) => (
-                                            <button
-                                                key={preset.value}
-                                                type="button"
-                                                onClick={() =>
-                                                    setQuotaMaxStorageMb(
-                                                        preset.value,
-                                                    )
-                                                }
-                                                className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
-                                                    quotaMaxStorageMb ===
-                                                    preset.value
-                                                        ? 'bg-primary text-primary-foreground shadow-xs'
-                                                        : 'bg-background hover:bg-muted'
-                                                }`}
-                                            >
-                                                {preset.label}
-                                            </button>
-                                        ))}
+                                        {[25, 50, 100, 250, 500, 1000].map(
+                                            (preset) => (
+                                                <button
+                                                    key={preset}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setQuotaMaxConnectionsPerApp(
+                                                            preset,
+                                                        )
+                                                    }
+                                                    className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                                                        quotaMaxConnectionsPerApp ===
+                                                        preset
+                                                            ? 'bg-primary text-primary-foreground shadow-xs'
+                                                            : 'bg-background hover:bg-muted'
+                                                    }`}
+                                                >
+                                                    {preset}
+                                                </button>
+                                            ),
+                                        )}
                                     </div>
                                     <p className="text-[11px] text-muted-foreground">
-                                        Actuellement consommé :{' '}
+                                        Plafond d&apos;appareils connectés en
+                                        simultané (WS / SSE) par application
+                                        pour préserver les ressources VPS.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="space-y-2 rounded-xl bg-muted/40 p-3.5">
+                                <div className="flex items-center justify-between">
+                                    <Label
+                                        htmlFor="edit-max-storage-mb"
+                                        className="text-xs font-semibold"
+                                    >
+                                        Espace de stockage maximal (Mo)
+                                    </Label>
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                        <input
+                                            type="checkbox"
+                                            checked={quotaUnlimitedStorage}
+                                            onChange={(e) =>
+                                                setQuotaUnlimitedStorage(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="size-3.5 rounded"
+                                        />
+                                        <span>Stockage illimité</span>
+                                    </label>
+                                </div>
+
+                                {quotaUnlimitedStorage ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        Aucune limite de stockage imposée à ce
+                                        client. Actuellement utilisé :{' '}
                                         <span className="font-mono font-medium text-foreground">
                                             {formatBytes(
                                                 userToEditQuota?.used_storage_bytes ??
                                                     0,
                                             )}
-                                        </span>{' '}
-                                        sur{' '}
-                                        <span className="font-mono font-medium text-foreground">
-                                            {formatStorageLimitMb(
-                                                quotaMaxStorageMb,
-                                            )}
-                                        </span>{' '}
-                                        (cumulé sur toutes ses applications).
+                                        </span>
+                                        .
                                     </p>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="space-y-2 rounded-xl bg-muted/40 p-3.5">
-                            <div className="flex items-center justify-between">
-                                <Label className="text-xs font-semibold">
-                                    Date de suspension / expiration automatique
-                                </Label>
-                                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                                    <input
-                                        type="checkbox"
-                                        checked={quotaInfinite}
-                                        onChange={(e) =>
-                                            setQuotaInfinite(e.target.checked)
-                                        }
-                                        className="size-3.5 rounded"
-                                    />
-                                    <span>Défini à l&apos;infini</span>
-                                </label>
+                                ) : (
+                                    <div className="space-y-2">
+                                        <Input
+                                            id="edit-max-storage-mb"
+                                            type="number"
+                                            min={1}
+                                            max={1048576}
+                                            value={quotaMaxStorageMb}
+                                            onChange={(e) =>
+                                                setQuotaMaxStorageMb(
+                                                    Math.max(
+                                                        1,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 1,
+                                                    ),
+                                                )
+                                            }
+                                            className="font-mono text-xs"
+                                            required={!quotaUnlimitedStorage}
+                                        />
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {STORAGE_PRESETS_MB.map(
+                                                (preset) => (
+                                                    <button
+                                                        key={preset.value}
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setQuotaMaxStorageMb(
+                                                                preset.value,
+                                                            )
+                                                        }
+                                                        className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                                                            quotaMaxStorageMb ===
+                                                            preset.value
+                                                                ? 'bg-primary text-primary-foreground shadow-xs'
+                                                                : 'bg-background hover:bg-muted'
+                                                        }`}
+                                                    >
+                                                        {preset.label}
+                                                    </button>
+                                                ),
+                                            )}
+                                        </div>
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Actuellement consommé :{' '}
+                                            <span className="font-mono font-medium text-foreground">
+                                                {formatBytes(
+                                                    userToEditQuota?.used_storage_bytes ??
+                                                        0,
+                                                )}
+                                            </span>{' '}
+                                            sur{' '}
+                                            <span className="font-mono font-medium text-foreground">
+                                                {formatStorageLimitMb(
+                                                    quotaMaxStorageMb,
+                                                )}
+                                            </span>{' '}
+                                            (cumulé sur toutes ses
+                                            applications).
+                                        </p>
+                                    </div>
+                                )}
                             </div>
 
-                            {quotaInfinite ? (
-                                <p className="text-xs text-muted-foreground">
-                                    Ce compte n&apos;expirera jamais
-                                    automatiquement (validité illimitée).
-                                </p>
-                            ) : (
-                                <div className="space-y-1">
-                                    <Input
-                                        type="datetime-local"
-                                        value={quotaExpiresAt}
-                                        onChange={(e) =>
-                                            setQuotaExpiresAt(e.target.value)
-                                        }
-                                        className="font-mono text-xs"
-                                        required={!quotaInfinite}
-                                    />
-                                    <p className="text-[11px] text-muted-foreground">
-                                        Une fois cette date dépassée, le client
-                                        sera redirigé vers la page de compte
-                                        suspendu lors de sa connexion.
-                                    </p>
+                            <div className="space-y-2 rounded-xl bg-muted/40 p-3.5">
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-xs font-semibold">
+                                        Date de suspension / expiration
+                                        automatique
+                                    </Label>
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                        <input
+                                            type="checkbox"
+                                            checked={quotaInfinite}
+                                            onChange={(e) =>
+                                                setQuotaInfinite(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="size-3.5 rounded"
+                                        />
+                                        <span>Défini à l&apos;infini</span>
+                                    </label>
                                 </div>
-                            )}
+
+                                {quotaInfinite ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        Ce compte n&apos;expirera jamais
+                                        automatiquement (validité illimitée).
+                                    </p>
+                                ) : (
+                                    <div className="space-y-1">
+                                        <Input
+                                            type="datetime-local"
+                                            value={quotaExpiresAt}
+                                            onChange={(e) =>
+                                                setQuotaExpiresAt(
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="font-mono text-xs"
+                                            required={!quotaInfinite}
+                                        />
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Une fois cette date dépassée, le
+                                            client sera redirigé vers la page de
+                                            compte suspendu lors de sa
+                                            connexion.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
                         </div>
 
-                        <DialogFooter className="gap-2">
+                        <DialogFooter className="shrink-0 gap-2 border-t bg-background px-6 py-3.5">
                             <Button
                                 type="button"
                                 variant="outline"

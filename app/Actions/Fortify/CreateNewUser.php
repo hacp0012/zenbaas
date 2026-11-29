@@ -39,6 +39,7 @@ class CreateNewUser implements CreatesNewUsers
             'is_suspended' => false,
             'max_apps' => $defaults['default_user_max_apps'],
             'max_storage_mb' => $defaults['default_user_max_storage_mb'],
+            'max_connections_per_app' => $defaults['default_user_max_connections_per_app'],
             'expires_at' => $expiresAt,
         ]);
     }

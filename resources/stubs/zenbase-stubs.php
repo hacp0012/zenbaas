@@ -281,6 +281,66 @@ class HttpClient
     }
 }
 
+class RealtimeContext
+{
+    /**
+     * Diffuse un événement éphémère Broadcast sur un salon Realtime (`broadcast:<channel>`).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function broadcast(string $channel, string $event, array $payload = []): bool
+    {
+        return true;
+    }
+}
+
+class PushContext
+{
+    /**
+     * Envoie une notification Push souveraine (format FCM : `to`, `notification`, `data`, `ttl`, `priority`).
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    public function send(array $options): array
+    {
+        return [];
+    }
+
+    /**
+     * Envoie une notification Push à un appareil précis (`zb_push_...`).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function sendToToken(string $token, string $title, string $body, array $data = []): array
+    {
+        return [];
+    }
+
+    /**
+     * Envoie une notification Push à tous les appareils abonnés à un topic.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function sendToTopic(string $topic, string $title, string $body, array $data = []): array
+    {
+        return [];
+    }
+
+    /**
+     * Envoie une notification Push à tous les appareils liés à un utilisateur tenant (`auth_users.id`).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function sendToUser(string $userId, string $title, string $body, array $data = []): array
+    {
+        return [];
+    }
+}
+
 class Context
 {
     public DatabaseManager $database;
@@ -297,4 +357,8 @@ class Context
     public MailManager $mail;
 
     public HttpClient $http;
+
+    public RealtimeContext $realtime;
+
+    public PushContext $push;
 }

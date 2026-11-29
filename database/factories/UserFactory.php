@@ -33,6 +33,7 @@ class UserFactory extends Factory
             'is_suspended' => false,
             'max_apps' => 1,
             'max_storage_mb' => 100,
+            'max_connections_per_app' => 100,
             'expires_at' => null,
             'remember_token' => Str::random(10),
             'two_factor_secret' => null,

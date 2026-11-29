@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Middleware\AuthenticateMcpApp;
+use App\Http\Middleware\AuthenticatePushSender;
+use App\Http\Middleware\ConfigurePasskeysForRequest;
 use App\Http\Middleware\DynamicCors;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\EnsureUserNotSuspended;
@@ -28,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(append: [
+            ConfigurePasskeysForRequest::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
@@ -39,13 +42,16 @@ return Application::configure(basePath: dirname(__DIR__))
             'zenbase.log' => RecordAppActivityLog::class,
             'zenbase.cors' => DynamicCors::class,
             'zenbase.apikey' => VerifyApiKey::class,
+            'zenbase.pushsender' => AuthenticatePushSender::class,
             'zenbase.mcp' => AuthenticateMcpApp::class,
         ]);
 
         // Ensure tenant app resolution runs before ThrottleRequests so per-app rate limits apply
         $middleware->prependToPriorityList(ThrottleRequests::class, VerifyApiKey::class);
+        $middleware->prependToPriorityList(ThrottleRequests::class, AuthenticatePushSender::class);
         $middleware->prependToPriorityList(ThrottleRequests::class, AuthenticateMcpApp::class);
         $middleware->prependToPriorityList(VerifyApiKey::class, DynamicCors::class);
+        $middleware->prependToPriorityList(AuthenticatePushSender::class, DynamicCors::class);
         $middleware->prependToPriorityList(DynamicCors::class, RecordAppActivityLog::class);
         $middleware->prependToPriorityList(AuthenticateMcpApp::class, RecordAppActivityLog::class);
     })

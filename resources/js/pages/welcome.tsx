@@ -19,6 +19,7 @@ import {
     Network,
     Plus,
     Puzzle,
+    Radio,
     Rocket,
     Search,
     Server,
@@ -38,12 +39,20 @@ import { useAppearance } from '@/hooks/use-appearance';
 import { dashboard, home, login, register } from '@/routes';
 import type { Auth } from '@/types';
 
-type CapabilityTabId = 'functions' | 'database' | 'observability';
+type CapabilityTabId =
+    | 'realtime'
+    | 'push'
+    | 'functions'
+    | 'database'
+    | 'observability';
 
 const CAPABILITY_TABS: ReadonlyArray<{
     id: CapabilityTabId;
     label: string;
+    isNew?: boolean;
 }> = [
+    { id: 'realtime', label: 'Realtime', isNew: true },
+    { id: 'push', label: 'Zenbase Push', isNew: true },
     { id: 'functions', label: 'Web Functions' },
     { id: 'database', label: 'Base NoSQL' },
     { id: 'observability', label: 'Observabilité' },
@@ -55,7 +64,7 @@ export default function Welcome() {
     const { resolvedAppearance, updateAppearance } = useAppearance();
     const isDark = resolvedAppearance === 'dark';
 
-    const [activeTab, setActiveTab] = useState<CapabilityTabId>('functions');
+    const [activeTab, setActiveTab] = useState<CapabilityTabId>('realtime');
     const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
     const primaryCtaHref = user
@@ -98,7 +107,7 @@ export default function Welcome() {
                 <meta
                     head-key="description"
                     name="description"
-                    content="Zenbase est une plateforme Backend-as-a-Service (BaaS) multi-tenant propulsée par Laravel et SQLite JSON1 isolé : API NoSQL instantanées, Authentification JWT & OTP, stockage de fichiers, Web Functions PHP serverless et Serveur MCP natif."
+                    content="Zenbase est une plateforme Backend-as-a-Service (BaaS) multi-tenant propulsée par Laravel et SQLite JSON1 isolé : API NoSQL instantanées avec règles RLS, Realtime WebSocket & SSE, notifications Push souveraines, Authentification JWT & OTP, Web Functions PHP et Serveur MCP natif."
                 />
                 <meta
                     head-key="og:title"
@@ -108,7 +117,7 @@ export default function Welcome() {
                 <meta
                     head-key="og:description"
                     property="og:description"
-                    content="API NoSQL isolées par SQLite JSON1, Authentification JWT & OTP, stockage cloisonné, Web Functions PHP et Serveur MCP natif pour l'IA."
+                    content="API NoSQL isolées par SQLite JSON1, Realtime WebSocket & SSE, Push souverain façon FCM, Auth JWT & OTP, Web Functions PHP et Serveur MCP natif."
                 />
                 <meta
                     head-key="twitter:title"
@@ -118,7 +127,7 @@ export default function Welcome() {
                 <meta
                     head-key="twitter:description"
                     name="twitter:description"
-                    content="API NoSQL isolées par SQLite JSON1, Authentification JWT & OTP, stockage cloisonné, Web Functions PHP et Serveur MCP natif pour l'IA."
+                    content="API NoSQL isolées par SQLite JSON1, Realtime WebSocket & SSE, Push souverain façon FCM, Auth JWT & OTP, Web Functions PHP et Serveur MCP natif."
                 />
                 <link rel="preconnect" href="https://fonts.googleapis.com" />
                 <link
@@ -170,7 +179,7 @@ export default function Welcome() {
                                 href="#functions"
                                 className="zb-nav__link zb-label-md"
                             >
-                                <span>Functions</span>
+                                <span>Realtime &amp; Push</span>
                                 <span
                                     role="status"
                                     className="zb-badge--brand-pill zb-label-sm"
@@ -286,14 +295,14 @@ export default function Welcome() {
                             {/* Pill Strip */}
                             <div className="zb-rating-pill zb-anim-rise">
                                 <span className="zb-rating-pill__item">
-                                    <span className="zb-label-md zb-ink-accent">
-                                        BaaS
+                                    <span className="zb-badge--brand-pill zb-label-sm">
+                                        NEW
                                     </span>
                                     <span className="zb-label-md zb-tabular">
-                                        SQLite JSON1
+                                        Realtime WS/SSE
                                     </span>
                                     <span className="zb-body-sm zb-muted">
-                                        Isolé
+                                        &amp; Push souverain
                                     </span>
                                 </span>
                                 <span
@@ -308,10 +317,10 @@ export default function Welcome() {
                                         aria-hidden="true"
                                     />
                                     <span className="zb-label-md zb-tabular">
-                                        PHP 8.5
+                                        SQLite JSON1
                                     </span>
                                     <span className="zb-body-sm zb-muted">
-                                        Web Functions &amp; MCP
+                                        RLS, Functions &amp; MCP
                                     </span>
                                 </span>
                             </div>
@@ -324,9 +333,11 @@ export default function Welcome() {
                             </h1>
 
                             <p className="zb-body-lg zb-hero__subtitle zb-anim-rise zb-anim-delay-2">
-                                Base NoSQL SQLite isolée, Auth OTP, stockage,
-                                Web Functions PHP et serveur MCP : toute votre
-                                infrastructure prête dès le premier clic.
+                                Base NoSQL SQLite isolée, Realtime WebSocket
+                                &amp; SSE, notifications Push 100 % souveraines,
+                                Auth OTP, Web Functions PHP et serveur MCP :
+                                toute votre infrastructure prête dès le premier
+                                clic.
                             </p>
 
                             <div className="zb-cta-row zb-hero__cta zb-anim-rise zb-anim-delay-3">
@@ -353,40 +364,47 @@ export default function Welcome() {
                                 <div className="zb-hero-stack__cards">
                                     <div className="zb-activity-card zb-activity-card--top">
                                         <div className="zb-avatar zb-avatar--lg zb-badge--emerald">
-                                            <span className="zb-label-md">
-                                                ZB
-                                            </span>
+                                            <Radio
+                                                size={18}
+                                                aria-hidden="true"
+                                            />
                                         </div>
                                         <div className="zb-card-body">
                                             <p className="zb-body-sm">
-                                                Déploiement de{' '}
+                                                Zenbase Realtime ·{' '}
                                                 <span className="zb-code-sm">
-                                                    auth-webhook.php
+                                                    collection:messages
                                                 </span>
                                             </p>
                                             <p className="zb-label-sm zb-muted zb-tabular">
-                                                Il y a 2 min · Sandbox PHP isolé
+                                                WebSocket &amp; SSE · Présence
+                                                active · 8ms
                                             </p>
                                         </div>
                                         <span className="zb-badge zb-badge--pill zb-badge--emerald zb-label-sm">
-                                            Live
+                                            NEW · Live
                                         </span>
                                     </div>
 
                                     <div className="zb-activity-card zb-activity-card--mid">
                                         <div className="zb-avatar zb-avatar--md zb-badge--indigo">
-                                            <span className="zb-label-sm">
-                                                MC
-                                            </span>
+                                            <Bell
+                                                size={15}
+                                                aria-hidden="true"
+                                            />
                                         </div>
                                         <div className="zb-card-body">
                                             <p className="zb-body-sm">
-                                                Serveur MCP connecté
+                                                Zenbase Push Souverain envoyé
                                             </p>
                                             <p className="zb-label-sm zb-muted zb-tabular">
-                                                POST /mcp · 19 outils · zb_sec_…
+                                                POST /api/v1/push/send · VAPID
+                                                &amp; UnifiedPush · 0 Firebase
                                             </p>
                                         </div>
+                                        <span className="zb-badge zb-badge--pill zb-badge--indigo zb-label-sm">
+                                            NEW
+                                        </span>
                                     </div>
 
                                     <div className="zb-activity-card zb-activity-card--bot">
@@ -398,9 +416,8 @@ export default function Welcome() {
                                         </div>
                                         <div className="zb-card-body">
                                             <p className="zb-label-sm zb-muted">
-                                                Base synchronisée ·
-                                                tenants/app_id.sqlite &amp;
-                                                auth_users prêts
+                                                SQLite JSON1 isolé · Règles RLS
+                                                · Serveur MCP (25 outils) prêts
                                             </p>
                                         </div>
                                     </div>
@@ -418,7 +435,13 @@ export default function Welcome() {
                             </p>
                             <div className="zb-trusted__logos">
                                 <span className="zb-trusted__logo">
-                                    Laravel 13
+                                    Realtime WS / SSE
+                                </span>
+                                <span className="zb-trusted__logo">
+                                    Zenbase Push
+                                </span>
+                                <span className="zb-trusted__logo">
+                                    Flutter / Dart
                                 </span>
                                 <span className="zb-trusted__logo">
                                     SQLite JSON1
@@ -426,17 +449,11 @@ export default function Welcome() {
                                 <span className="zb-trusted__logo">
                                     @hacp0012/zenbase-sdk
                                 </span>
-                                <span className="zb-trusted__logo">
-                                    TypeScript
-                                </span>
                                 <span className="zb-trusted__logo zb-trusted__logo--caps">
                                     MCP SERVER
                                 </span>
                                 <span className="zb-trusted__logo zb-trusted__logo--italic">
                                     PHP 8.5
-                                </span>
-                                <span className="zb-trusted__logo">
-                                    Auth OTP
                                 </span>
                                 <span className="zb-trusted__logo">
                                     Web Functions
@@ -467,26 +484,35 @@ export default function Welcome() {
                                         <Rocket size={18} aria-hidden="true" />
                                     </div>
                                     <h3 className="zb-title-md zb-feature-cell__title">
-                                        APIs instantanées par application
+                                        APIs instantanées &amp; Règles RLS
                                     </h3>
                                     <p className="zb-body-sm zb-feature-cell__desc">
-                                        Exposez vos collections JSON, clés
-                                        publiques/secrètes, règles CORS et rate
-                                        limits sans code serveur répétitif.
+                                        Exposez vos collections JSON avec règles
+                                        de sécurité par collection, clés
+                                        publiques/secrètes, CORS et rate limits.
                                     </p>
                                 </div>
 
                                 <div className="zb-feature-cell zb-feature-cell--tr">
-                                    <div className="zb-feature-cell__icon zb-badge--emerald">
-                                        <Zap size={18} aria-hidden="true" />
+                                    <div className="zb-row-gap-sm">
+                                        <div className="zb-feature-cell__icon zb-badge--emerald">
+                                            <Radio
+                                                size={18}
+                                                aria-hidden="true"
+                                            />
+                                        </div>
+                                        <span className="zb-badge--brand-pill zb-label-sm">
+                                            NEW
+                                        </span>
                                     </div>
                                     <h3 className="zb-title-md zb-feature-cell__title">
-                                        Web Functions PHP isolées
+                                        Realtime WS/SSE &amp; Push souverain
                                     </h3>
                                     <p className="zb-body-sm zb-feature-cell__desc">
-                                        Exécutez votre logique métier PHP dans
-                                        un sandbox sécurisé avec variables .env
-                                        et éditeur intégré.
+                                        Synchronisez vos clients en temps réel
+                                        (WebSocket, SSE, présence) et envoyez
+                                        des notifications Push autonomes (VAPID
+                                        &amp; UnifiedPush) sans Firebase.
                                     </p>
                                 </div>
 
@@ -498,12 +524,12 @@ export default function Welcome() {
                                         />
                                     </div>
                                     <h3 className="zb-title-md zb-feature-cell__title">
-                                        Isolation stricte SQLite JSON1
+                                        SQLite isolé &amp; Web Functions PHP
                                     </h3>
                                     <p className="zb-body-sm zb-feature-cell__desc">
-                                        Chaque application possède son propre
-                                        fichier SQLite et son répertoire de
-                                        stockage dédié sous tenants/.
+                                        Chaque application dispose de son
+                                        fichier SQLite JSON1 dédié et de
+                                        fonctions PHP 8.5 exécutées en sandbox.
                                     </p>
                                 </div>
 
@@ -516,8 +542,9 @@ export default function Welcome() {
                                     </h3>
                                     <p className="zb-body-sm zb-feature-cell__desc">
                                         Connectez vos agents IA via POST /mcp
-                                        avec permissions granulaires et bundle
-                                        SKILL.md téléchargeable.
+                                        (données, fonctions, Realtime &amp;
+                                        Push) avec bundle SKILL.md prêt à
+                                        l’emploi.
                                     </p>
                                 </div>
                             </div>
@@ -689,13 +716,14 @@ export default function Welcome() {
                         <div className="zb-container-5xl">
                             <div className="zb-section-head">
                                 <h2 className="zb-headline-lg zb-section-head__title">
-                                    Déployez vos fonctions plus vite avec votre
-                                    équipe
+                                    Realtime, Push souverain et Functions dans
+                                    un même moteur
                                 </h2>
                                 <p className="zb-body-md zb-section-head__desc">
-                                    Écrivez vos Web Functions PHP, gérez vos
-                                    collections NoSQL et consultez les logs
-                                    d’exécution en un seul endroit.
+                                    Synchronisez vos applications en direct,
+                                    envoyez des notifications Push sans
+                                    dépendance tierce et déployez vos fonctions
+                                    PHP depuis une seule console.
                                 </p>
                             </div>
 
@@ -707,11 +735,15 @@ export default function Welcome() {
                                 {CAPABILITY_TABS.map((tab, index) => {
                                     const isActive = activeTab === tab.id;
                                     const Icon =
-                                        tab.id === 'functions'
-                                            ? Code2
-                                            : tab.id === 'database'
-                                              ? Database
-                                              : Eye;
+                                        tab.id === 'realtime'
+                                            ? Radio
+                                            : tab.id === 'push'
+                                              ? Bell
+                                              : tab.id === 'functions'
+                                                ? Code2
+                                                : tab.id === 'database'
+                                                  ? Database
+                                                  : Eye;
 
                                     return (
                                         <button
@@ -736,9 +768,192 @@ export default function Welcome() {
                                                 aria-hidden="true"
                                             />
                                             <span>{tab.label}</span>
+                                            {tab.isNew ? (
+                                                <span className="zb-badge--brand-pill zb-label-sm">
+                                                    NEW
+                                                </span>
+                                            ) : null}
                                         </button>
                                     );
                                 })}
+                            </div>
+
+                            {/* Panel 0a: Realtime */}
+                            <div
+                                role="tabpanel"
+                                id="panel-realtime"
+                                aria-labelledby="tab-realtime"
+                                hidden={activeTab !== 'realtime'}
+                                className="zb-tab-panel"
+                            >
+                                <div className="zb-tab-panel__copy">
+                                    <div
+                                        className="zb-row-gap-sm"
+                                        style={{ marginBottom: '10px' }}
+                                    >
+                                        <span className="zb-badge zb-badge--pill zb-badge--emerald zb-label-sm">
+                                            Nouveauté majeure
+                                        </span>
+                                        <span className="zb-badge zb-badge--pill zb-badge--neutral zb-label-sm">
+                                            WebSocket &amp; SSE
+                                        </span>
+                                    </div>
+                                    <h3 className="zb-headline-sm">
+                                        Synchronisation temps réel sur vos
+                                        collections et canaux de présence
+                                    </h3>
+                                    <p className="zb-body-md zb-tab-panel__desc">
+                                        Abonnez vos applications Web, Mobile et
+                                        Flutter aux mutations NoSQL (création,
+                                        mise à jour, suppression), aux canaux
+                                        custom et à la présence en ligne avec
+                                        fallback SSE automatique et isolation
+                                        par application.
+                                    </p>
+                                    <div className="zb-cta-row zb-cta-row--left">
+                                        <Link
+                                            href={primaryCtaHref}
+                                            className="zb-btn-primary zb-label-lg"
+                                        >
+                                            {primaryCtaLabel}
+                                        </Link>
+                                        <Link
+                                            href="/docs?doc=docs/realtime.md"
+                                            className="zb-btn-secondary zb-label-lg"
+                                        >
+                                            Documentation Realtime
+                                        </Link>
+                                    </div>
+                                </div>
+
+                                <div className="zb-tab-panel__visual">
+                                    <div
+                                        className="zb-glow-sky zb-tab-panel__glow"
+                                        aria-hidden="true"
+                                    />
+                                    <div className="zb-tab-panel__cards">
+                                        <div className="zb-float-card">
+                                            <div
+                                                className="zb-row-gap-md"
+                                                style={{
+                                                    alignItems: 'flex-start',
+                                                }}
+                                            >
+                                                <div className="zb-avatar zb-avatar--md zb-badge--emerald">
+                                                    <Radio
+                                                        size={16}
+                                                        aria-hidden="true"
+                                                    />
+                                                </div>
+                                                <div className="zb-card-body">
+                                                    <p className="zb-body-sm">
+                                                        Flux live{' '}
+                                                        <span className="zb-code-sm">
+                                                            collection:orders
+                                                        </span>
+                                                    </p>
+                                                    <p className="zb-label-sm zb-muted">
+                                                        WebSocket + Fallback SSE
+                                                        · Règles RLS appliquées
+                                                    </p>
+                                                    <div className="zb-code-pill zb-code-sm">
+                                                        zb.realtime.subscribe(&apos;collection:orders&apos;)
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Panel 0b: Zenbase Push */}
+                            <div
+                                role="tabpanel"
+                                id="panel-push"
+                                aria-labelledby="tab-push"
+                                hidden={activeTab !== 'push'}
+                                className="zb-tab-panel"
+                            >
+                                <div className="zb-tab-panel__copy">
+                                    <div
+                                        className="zb-row-gap-sm"
+                                        style={{ marginBottom: '10px' }}
+                                    >
+                                        <span className="zb-badge zb-badge--pill zb-badge--indigo zb-label-sm">
+                                            Nouveauté majeure
+                                        </span>
+                                        <span className="zb-badge zb-badge--pill zb-badge--neutral zb-label-sm">
+                                            100 % Souverain · 0 Firebase
+                                        </span>
+                                    </div>
+                                    <h3 className="zb-headline-sm">
+                                        Notifications Push autonomes façon FCM
+                                        pour Web, Android et Flutter
+                                    </h3>
+                                    <p className="zb-body-md zb-tab-panel__desc">
+                                        Enregistrez vos appareils, gérez vos
+                                        topics et envoyez des notifications via
+                                        Web Push (VAPID), UnifiedPush et file
+                                        Store-and-Forward avec accusés de
+                                        réception — sans aucun compte Google ou
+                                        Firebase.
+                                    </p>
+                                    <div className="zb-cta-row zb-cta-row--left">
+                                        <Link
+                                            href={primaryCtaHref}
+                                            className="zb-btn-primary zb-label-lg"
+                                        >
+                                            {primaryCtaLabel}
+                                        </Link>
+                                        <Link
+                                            href="/docs?doc=docs/push-notifications.md"
+                                            className="zb-btn-secondary zb-label-lg"
+                                        >
+                                            Documentation Push
+                                        </Link>
+                                    </div>
+                                </div>
+
+                                <div className="zb-tab-panel__visual">
+                                    <div
+                                        className="zb-glow-sky zb-tab-panel__glow"
+                                        aria-hidden="true"
+                                    />
+                                    <div className="zb-tab-panel__cards">
+                                        <div className="zb-float-card">
+                                            <div
+                                                className="zb-row-gap-md"
+                                                style={{
+                                                    alignItems: 'flex-start',
+                                                }}
+                                            >
+                                                <div className="zb-avatar zb-avatar--md zb-badge--indigo">
+                                                    <Bell
+                                                        size={16}
+                                                        aria-hidden="true"
+                                                    />
+                                                </div>
+                                                <div className="zb-card-body">
+                                                    <p className="zb-body-sm">
+                                                        POST{' '}
+                                                        <span className="zb-code-sm">
+                                                            /api/v1/push/send
+                                                        </span>
+                                                    </p>
+                                                    <p className="zb-label-sm zb-muted">
+                                                        Clé zb_push_key_ ·
+                                                        Topics · Web Push VAPID
+                                                        &amp; Store-and-Forward
+                                                    </p>
+                                                    <div className="zb-code-pill zb-code-sm">
+                                                        202 Queued · 128
+                                                        appareils ciblés
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             {/* Panel 1: Web Functions */}
@@ -1086,9 +1301,10 @@ export default function Welcome() {
                                             </h3>
                                         </div>
                                         <p className="zb-body-sm zb-muted">
-                                            Connectez @hacp0012/zenbase-sdk, votre IDE et
-                                            vos assistants IA grâce au serveur
-                                            MCP et aux fichiers SKILL.md.
+                                            Connectez @hacp0012/zenbase-sdk,
+                                            votre IDE et vos assistants IA grâce
+                                            au serveur MCP et aux fichiers
+                                            SKILL.md.
                                         </p>
                                     </div>
                                 </article>
@@ -1389,6 +1605,13 @@ export default function Welcome() {
                                                 aria-hidden="true"
                                             />
                                             <span>Base NoSQL</span>
+                                        </div>
+                                        <div className="zb-dash-nav-item zb-label-md">
+                                            <Radio
+                                                size={16}
+                                                aria-hidden="true"
+                                            />
+                                            <span>Realtime &amp; Push</span>
                                         </div>
                                         <div className="zb-dash-nav-item zb-label-md">
                                             <Users

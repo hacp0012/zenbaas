@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
+    Bell,
     BookOpen,
     ChevronDown,
     ChevronRight,
@@ -15,6 +16,7 @@ import {
     KeyRound,
     Moon,
     Package,
+    Radio,
     Rocket,
     ShieldAlert,
     Sparkles,
@@ -28,8 +30,10 @@ import 'prismjs/components/prism-php';
 import 'prismjs/components/prism-json';
 import 'prismjs/components/prism-typescript';
 import 'prismjs/components/prism-javascript';
+import 'prismjs/components/prism-dart';
 import 'prismjs/components/prism-bash';
 import 'prismjs/components/prism-markdown';
+import 'prismjs/components/prism-yaml';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -154,7 +158,8 @@ export default function DocsShow({
                     return;
                 }
 
-                const containerTop = scrollContainer.getBoundingClientRect().top;
+                const containerTop =
+                    scrollContainer.getBoundingClientRect().top;
                 const innerOffset = 56;
                 let currentId = elements[0].id;
 
@@ -312,6 +317,12 @@ export default function DocsShow({
         if (lower.includes('function')) {
             return <Zap className="size-3.5 shrink-0" />;
         }
+        if (lower.includes('push')) {
+            return <Bell className="size-3.5 shrink-0" />;
+        }
+        if (lower.includes('realtime')) {
+            return <Radio className="size-3.5 shrink-0" />;
+        }
 
         return <BookOpen className="size-3.5 shrink-0" />;
     }
@@ -326,7 +337,10 @@ export default function DocsShow({
                 <header className="sticky top-0 z-30 shrink-0 border-b border-sidebar-border/80 bg-sidebar/90 backdrop-blur lg:static">
                     <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 py-3.5">
                         <div className="flex items-center gap-4">
-                            <Link href={home()} className="flex items-center gap-2.5">
+                            <Link
+                                href={home()}
+                                className="flex items-center gap-2.5"
+                            >
                                 <div className="flex size-9 items-center justify-center rounded-xl bg-[#081a14] text-emerald-500 ring-1 ring-emerald-500/25 ring-inset">
                                     <AppLogoIcon className="size-5 text-emerald-500" />
                                 </div>
@@ -410,124 +424,155 @@ export default function DocsShow({
                 <div className="mx-auto grid w-full max-w-[1600px] flex-1 gap-6 px-4 py-4 sm:px-6 lg:min-h-0 lg:grid-cols-12 lg:overflow-hidden lg:py-5">
                     {/* Left Sidebar: Platform & SDKs Navigation */}
                     <aside className="lg:col-span-3 lg:flex lg:min-h-0 lg:flex-col xl:col-span-2">
-                        <div className="space-y-6 overflow-y-auto rounded-3xl border border-border/60 bg-background/75 p-4 shadow-none dark:bg-background/60 lg:h-full">
+                        <div className="space-y-6 overflow-y-auto rounded-3xl border border-border/60 bg-background/75 p-4 shadow-none lg:h-full dark:bg-background/60">
                             <div className="flex items-center justify-between border-b pb-3">
                                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-zinc-500 uppercase">
                                     <FolderOpen className="size-4 text-emerald-600" />
                                     Documentation
                                 </div>
-                                <Badge variant="secondary" className="text-[11px]">
+                                <Badge
+                                    variant="secondary"
+                                    className="text-[11px]"
+                                >
                                     {documents.length} pages
                                 </Badge>
                             </div>
 
-                            {Object.entries(groupedDocuments).map(([category, entries]) => (
-                                <div key={category} className="space-y-1.5">
-                                    <div className="px-2 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
-                                        {category}
-                                    </div>
-                                    {entries.map(({ doc, children }) => {
-                                        const isActive = currentDoc?.path === doc.path;
-                                        const hasActiveChild = children.some(
-                                            (c) => c.path === currentDoc?.path,
-                                        );
-                                        const isSdkGroup = children.length > 0 || Boolean(doc.sdk_label);
-                                        const isExpanded =
-                                            (openSubmenus[doc.path] ?? true) ||
-                                            isActive ||
-                                            hasActiveChild;
+                            {Object.entries(groupedDocuments).map(
+                                ([category, entries]) => (
+                                    <div key={category} className="space-y-1.5">
+                                        <div className="px-2 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+                                            {category}
+                                        </div>
+                                        {entries.map(({ doc, children }) => {
+                                            const isActive =
+                                                currentDoc?.path === doc.path;
+                                            const hasActiveChild =
+                                                children.some(
+                                                    (c) =>
+                                                        c.path ===
+                                                        currentDoc?.path,
+                                                );
+                                            const isSdkGroup =
+                                                children.length > 0 ||
+                                                Boolean(doc.sdk_label);
+                                            const isExpanded =
+                                                (openSubmenus[doc.path] ??
+                                                    true) ||
+                                                isActive ||
+                                                hasActiveChild;
 
-                                        return (
-                                            <div key={doc.path} className="space-y-1">
-                                                <div className="flex items-center gap-1">
-                                                    <Link
-                                                        href={`/docs?doc=${encodeURIComponent(doc.path)}`}
-                                                        prefetch
-                                                        className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-sm transition ${
-                                                            isActive && !isSdkGroup
-                                                                ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
-                                                                : isActive || hasActiveChild
-                                                                  ? 'bg-muted font-semibold text-foreground'
-                                                                  : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
-                                                        }`}
-                                                    >
-                                                        {isSdkGroup ? (
-                                                            <Package className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                                                        ) : (
-                                                            <FileText className="size-3.5 shrink-0" />
-                                                        )}
-                                                        <span className="truncate">
-                                                            {doc.sdk_label ?? doc.nav_label ?? doc.title}
-                                                        </span>
-                                                    </Link>
-
-                                                    {children.length > 0 && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                toggleSubmenu(doc.path)
-                                                            }
-                                                            title="Afficher / masquer le sous-menu du SDK"
-                                                            className="flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                                                        >
-                                                            {isExpanded ? (
-                                                                <ChevronDown className="size-4" />
-                                                            ) : (
-                                                                <ChevronRight className="size-4" />
-                                                            )}
-                                                        </button>
-                                                    )}
-                                                </div>
-
-                                                {children.length > 0 && isExpanded && (
-                                                    <div className="ml-4 space-y-1 border-l-2 border-emerald-500/30 pl-2.5">
-                                                        {/* 1. SDK Root README (Introduction & Présentation) */}
+                                            return (
+                                                <div
+                                                    key={doc.path}
+                                                    className="space-y-1"
+                                                >
+                                                    <div className="flex items-center gap-1">
                                                         <Link
                                                             href={`/docs?doc=${encodeURIComponent(doc.path)}`}
                                                             prefetch
-                                                            className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition ${
-                                                                isActive
+                                                            className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-sm transition ${
+                                                                isActive &&
+                                                                !isSdkGroup
                                                                     ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
-                                                                    : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/70'
+                                                                    : isActive ||
+                                                                        hasActiveChild
+                                                                      ? 'bg-muted font-semibold text-foreground'
+                                                                      : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
                                                             }`}
                                                         >
-                                                            <Sparkles className="size-3.5 shrink-0" />
+                                                            {isSdkGroup ? (
+                                                                <Package className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                                            ) : (
+                                                                <FileText className="size-3.5 shrink-0" />
+                                                            )}
                                                             <span className="truncate">
-                                                                {doc.nav_label || 'Introduction'}
+                                                                {doc.sdk_label ??
+                                                                    doc.nav_label ??
+                                                                    doc.title}
                                                             </span>
                                                         </Link>
 
-                                                        {/* 2. Child pages inside sdks/<sdk>/docs/ */}
-                                                        {children.map((child) => {
-                                                            const isChildActive =
-                                                                currentDoc?.path ===
-                                                                child.path;
+                                                        {children.length >
+                                                            0 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    toggleSubmenu(
+                                                                        doc.path,
+                                                                    )
+                                                                }
+                                                                title="Afficher / masquer le sous-menu du SDK"
+                                                                className="flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                                            >
+                                                                {isExpanded ? (
+                                                                    <ChevronDown className="size-4" />
+                                                                ) : (
+                                                                    <ChevronRight className="size-4" />
+                                                                )}
+                                                            </button>
+                                                        )}
+                                                    </div>
 
-                                                            return (
+                                                    {children.length > 0 &&
+                                                        isExpanded && (
+                                                            <div className="ml-4 space-y-1 border-l-2 border-emerald-500/30 pl-2.5">
+                                                                {/* 1. SDK Root README (Introduction & Présentation) */}
                                                                 <Link
-                                                                    key={child.path}
-                                                                    href={`/docs?doc=${encodeURIComponent(child.path)}`}
+                                                                    href={`/docs?doc=${encodeURIComponent(doc.path)}`}
                                                                     prefetch
                                                                     className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition ${
-                                                                        isChildActive
+                                                                        isActive
                                                                             ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
                                                                             : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/70'
                                                                     }`}
                                                                 >
-                                                                    {renderChildIcon(child.filename)}
+                                                                    <Sparkles className="size-3.5 shrink-0" />
                                                                     <span className="truncate">
-                                                                        {child.nav_label || child.title}
+                                                                        {doc.nav_label ||
+                                                                            'Introduction'}
                                                                     </span>
                                                                 </Link>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            ))}
+
+                                                                {/* 2. Child pages inside sdks/<sdk>/docs/ */}
+                                                                {children.map(
+                                                                    (child) => {
+                                                                        const isChildActive =
+                                                                            currentDoc?.path ===
+                                                                            child.path;
+
+                                                                        return (
+                                                                            <Link
+                                                                                key={
+                                                                                    child.path
+                                                                                }
+                                                                                href={`/docs?doc=${encodeURIComponent(child.path)}`}
+                                                                                prefetch
+                                                                                className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition ${
+                                                                                    isChildActive
+                                                                                        ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
+                                                                                        : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/70'
+                                                                                }`}
+                                                                            >
+                                                                                {renderChildIcon(
+                                                                                    child.filename,
+                                                                                )}
+                                                                                <span className="truncate">
+                                                                                    {child.nav_label ||
+                                                                                        child.title}
+                                                                                </span>
+                                                                            </Link>
+                                                                        );
+                                                                    },
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ),
+                            )}
                         </div>
                     </aside>
 
@@ -551,7 +596,8 @@ export default function DocsShow({
                                             {currentDoc.path}
                                         </span>
                                         <span className="text-xs text-zinc-400">
-                                            · Mis à jour : {currentDoc.updated_at}
+                                            · Mis à jour :{' '}
+                                            {currentDoc.updated_at}
                                         </span>
                                     </div>
 
@@ -560,9 +606,13 @@ export default function DocsShow({
                                             type="button"
                                             size="sm"
                                             variant={
-                                                viewMode === 'rendered' ? 'default' : 'outline'
+                                                viewMode === 'rendered'
+                                                    ? 'default'
+                                                    : 'outline'
                                             }
-                                            onClick={() => setViewMode('rendered')}
+                                            onClick={() =>
+                                                setViewMode('rendered')
+                                            }
                                         >
                                             <Eye className="mr-1.5 size-3.5" />
                                             Rendu
@@ -570,7 +620,11 @@ export default function DocsShow({
                                         <Button
                                             type="button"
                                             size="sm"
-                                            variant={viewMode === 'raw' ? 'default' : 'outline'}
+                                            variant={
+                                                viewMode === 'raw'
+                                                    ? 'default'
+                                                    : 'outline'
+                                            }
                                             onClick={() => setViewMode('raw')}
                                         >
                                             <Code2 className="mr-1.5 size-3.5" />
@@ -603,8 +657,10 @@ export default function DocsShow({
                                         <div
                                             ref={markdownContainerRef}
                                             onClick={handleContentClick}
-                                            className="zenbase-markdown space-y-4 text-sm leading-relaxed [&_a]:font-semibold [&_a]:text-emerald-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-emerald-500 [&_blockquote]:bg-emerald-500/5 [&_blockquote]:py-2 [&_blockquote]:pl-4 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-zinc-800 [&_h1]:mb-4 [&_h1]:text-2xl [&_h1]:font-extrabold [&_h1]:tracking-tight [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:scroll-mt-24 lg:[&_h2]:scroll-mt-6 [&_h2]:border-b [&_h2]:pb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:scroll-mt-24 lg:[&_h3]:scroll-mt-6 [&_h3]:text-base [&_h3]:font-semibold [&_hr]:my-6 [&_hr]:border-zinc-200 dark:[&_hr]:border-zinc-800 [&_li]:ml-5 [&_li]:list-disc [&_ol_li]:list-decimal [&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-zinc-300 [&_pre]:bg-[#FAFAF8] [&_pre]:p-4 [&_pre]:text-[#272822] dark:[&_pre]:border-zinc-800 dark:[&_pre]:bg-[#1E1F1C] dark:[&_pre]:text-[#F8F8F2] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_table]:text-left [&_table]:text-xs [&_td]:border [&_td]:border-zinc-200 [&_td]:p-2.5 dark:[&_td]:border-zinc-800 [&_th]:border [&_th]:border-zinc-200 [&_th]:bg-zinc-100 [&_th]:p-2.5 [&_th]:font-semibold dark:[&_th]:border-zinc-800 dark:[&_th]:bg-zinc-800/60"
-                                            dangerouslySetInnerHTML={{ __html: htmlContent }}
+                                            className="zenbase-markdown space-y-4 text-sm leading-relaxed [&_a]:font-semibold [&_a]:text-emerald-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-emerald-500 [&_blockquote]:bg-emerald-500/5 [&_blockquote]:py-2 [&_blockquote]:pl-4 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-zinc-800 [&_h1]:mb-4 [&_h1]:text-2xl [&_h1]:font-extrabold [&_h1]:tracking-tight [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:scroll-mt-24 [&_h2]:border-b [&_h2]:pb-2 [&_h2]:text-lg [&_h2]:font-bold lg:[&_h2]:scroll-mt-6 [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:scroll-mt-24 [&_h3]:text-base [&_h3]:font-semibold lg:[&_h3]:scroll-mt-6 [&_hr]:my-6 [&_hr]:border-zinc-200 dark:[&_hr]:border-zinc-800 [&_li]:ml-5 [&_li]:list-disc [&_ol_li]:list-decimal [&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-zinc-300 [&_pre]:bg-[#FAFAF8] [&_pre]:p-4 [&_pre]:text-[#272822] dark:[&_pre]:border-zinc-800 dark:[&_pre]:bg-[#1E1F1C] dark:[&_pre]:text-[#F8F8F2] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_table]:text-left [&_table]:text-xs [&_td]:border [&_td]:border-zinc-200 [&_td]:p-2.5 dark:[&_td]:border-zinc-800 [&_th]:border [&_th]:border-zinc-200 [&_th]:bg-zinc-100 [&_th]:p-2.5 [&_th]:font-semibold dark:[&_th]:border-zinc-800 dark:[&_th]:bg-zinc-800/60"
+                                            dangerouslySetInnerHTML={{
+                                                __html: htmlContent,
+                                            }}
                                         />
                                     )}
                                 </div>
@@ -614,7 +670,7 @@ export default function DocsShow({
 
                     {/* Right Sidebar: Table of Contents (Scrollspy) */}
                     <aside className="lg:col-span-3 lg:flex lg:min-h-0 lg:flex-col xl:col-span-2">
-                        <div className="overflow-y-auto rounded-3xl border border-border/60 bg-background/75 p-4 shadow-none dark:bg-background/60 lg:h-full">
+                        <div className="overflow-y-auto rounded-3xl border border-border/60 bg-background/75 p-4 shadow-none lg:h-full dark:bg-background/60">
                             <div className="mb-3 flex items-center gap-2 border-b pb-2.5 text-xs font-bold tracking-wider text-zinc-500 uppercase">
                                 <BookOpen className="size-4 text-emerald-600" />
                                 Sur cette page

@@ -193,6 +193,8 @@ class DocsController extends Controller
                             'auth', 'authentication' => ['Authentification', 120],
                             'storage', 'files' => ['Stockage de fichiers', 130],
                             'functions', 'web-functions', 'edge-functions' => ['Web Functions', 140],
+                            'realtime' => ['Realtime (WS / SSE)', 142],
+                            'push', 'push-notifications', 'notifications' => ['Notifications Push', 145],
                             'reference', 'references', 'api' => ['Références API', 190],
                             default => [$title, 160],
                         };

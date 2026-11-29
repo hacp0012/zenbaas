@@ -68,6 +68,7 @@ Every async SDK method returns `{ data, error, meta? }` instead of throwing on A
 
 ### Database (`zb.collection<T>(name)` / `zb.database`)
 - Supported `where` operators: `'=='`, `'='`, `'!='`, `'<>'`, `'>'`, `'>='`, `'<'`, `'<='`, `'contains'`, `'like'`, `'in'` (shorthands: `.whereIn(field, values)`, `.whereContains(field, value)`).
+- **Security Rules (RLS)**: When using `zb_pub_...`, structural DDL endpoints (`POST/DELETE /collections`, `PUT /schema`, `GET/PUT /rules`) require `zb_sec_...`, and CRUD calls are evaluated against the collection's security rules (`list` filters automatically via SQLite JSON1; forbidden calls return HTTP `403`). Ensure the user is signed in (`zb.auth`) and includes ownership fields (e.g., `user_id`) when required by rules. Consult `zenbase://docs/database-rules` for details.
 - `.limit(n)` is capped at `1000` server-side. Use `.paginate()` for UI lists.
 - `.update(id, partial)` merges top-level JSON keys by default. Use `.replace(id, fullDoc)` or `.update(id, fullDoc, true)` only when intentional full replacement is needed.
 - Binary fields in documents: use `ZenbaseBlob` (`zb.blob.fromBlob()`, `fromUint8Array()`, `fromBase64()`, `toDataUrl()`, `isBlob()`) for small embedded payloads; prefer `zb.storage` for user files and media.
@@ -84,6 +85,10 @@ Every async SDK method returns `{ data, error, meta? }` instead of throwing on A
 ### Web Functions (`zb.functions`)
 - Invoke with typed response: `const { data, error, meta } = await zb.functions.invoke<MyResponse>('slug', payload, { headers })`.
 - Never pass secrets in the client payload; read secrets server-side inside the Web Function via `$context->env`.
+
+### Realtime & Sovereign Push (`zb.realtime` & `zb.push`)
+- Subscribe to live NoSQL mutations with `zb.collection<T>('name').subscribe(cb)`, Presence rooms via `zb.realtime.channel('presence:<room>')`, and Broadcast rooms via `zb.realtime.channel('broadcast:<room>')` (always call `unsubscribe()` on unmount).
+- Register client devices with `zb.push.registerWebPush({ serviceWorkerUrl: '/zenbase-sw.js' })` (Web/PWA) or `zb.push.registerDevice(...)` using `zb_pub_...`, subscribe to topics (`subscribeTopics`), and receive/ack messages with `startListening()`. Send notifications server-side only with the dedicated Push key (`zb_push_key_...`) or `$context->push` inside a Web Function. See the `zenbase-realtime-push` skill and `zenbase://docs/push` for complete workflows.
 
 ## 5. Verification Checklist
 

@@ -18,3 +18,16 @@ git subtree pull --prefix=sdks/js-ts zenbase-sdk-js-ts main --squash
 ```bash
 git subtree push --prefix=sdks/js-ts zenbase-sdk-js-ts main
 ```
+
+## Publier sur le depot NPM
+
+Genere la cle granilaire et mets la dans `.npmrc'
+
+```
+//registry.npmjs.org/:_authToken=npm_qPhJd...................
+```
+
+```bash
+# Pour publier sur le depot NPM
+npm publish --access public
+```

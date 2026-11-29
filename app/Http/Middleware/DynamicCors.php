@@ -113,7 +113,7 @@ class DynamicCors
         return [
             'Access-Control-Allow-Origin' => $origin,
             'Access-Control-Allow-Methods' => 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-            'Access-Control-Allow-Headers' => 'Content-Type, Authorization, X-Zenbase-Api-Key, X-API-Key, X-Zenbase-User-Token, Accept, Origin',
+            'Access-Control-Allow-Headers' => 'Content-Type, Authorization, X-Zenbase-Api-Key, X-Zenbase-Push-Key, X-API-Key, X-Zenbase-User-Token, Accept, Origin',
             'Access-Control-Max-Age' => '86400',
         ];
     }

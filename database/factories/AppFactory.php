@@ -26,6 +26,7 @@ class AppFactory extends Factory
             'description' => fake()->sentence(),
             'public_key' => App::generatePublicKey(),
             'secret_key' => App::generateSecretKey(),
+            'push_key' => App::generatePushKey(),
             'database_config' => null,
             'settings' => ['rate_limit' => 120],
             'api_calls_count' => 0,

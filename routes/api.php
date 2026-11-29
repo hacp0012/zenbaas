@@ -3,6 +3,8 @@
 use App\Modules\Auth\Http\Controllers\AuthApiController;
 use App\Modules\Database\Http\Controllers\DatabaseApiController;
 use App\Modules\Functions\Http\Controllers\FunctionApiController;
+use App\Modules\Push\Http\Controllers\PushApiController;
+use App\Modules\Realtime\Http\Controllers\RealtimeApiController;
 use App\Modules\Storage\Http\Controllers\StorageApiController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,6 +17,8 @@ Route::prefix('v1')->middleware(['zenbase.log', 'zenbase.cors'])->group(function
         Route::post('collections', [DatabaseApiController::class, 'storeCollection'])->name('api.v1.collections.store');
         Route::get('collections/{collection}/schema', [DatabaseApiController::class, 'showCollectionSchema'])->name('api.v1.collections.schema.show');
         Route::put('collections/{collection}/schema', [DatabaseApiController::class, 'updateCollectionSchema'])->name('api.v1.collections.schema.update');
+        Route::get('collections/{collection}/rules', [DatabaseApiController::class, 'showCollectionRules'])->name('api.v1.collections.rules.show');
+        Route::put('collections/{collection}/rules', [DatabaseApiController::class, 'updateCollectionRules'])->name('api.v1.collections.rules.update');
         Route::delete('collections/{collection}', [DatabaseApiController::class, 'destroyCollection'])->name('api.v1.collections.destroy');
 
         Route::get('collections/{collection}', [DatabaseApiController::class, 'indexRecords'])->name('api.v1.collections.records.list');
@@ -52,5 +56,33 @@ Route::prefix('v1')->middleware(['zenbase.log', 'zenbase.cors'])->group(function
             Route::post('functions/{functionName}/invoke', [FunctionApiController::class, 'invoke'])->name('api.v1.functions.invoke');
             Route::post('functions/{functionName}', [FunctionApiController::class, 'invoke'])->name('api.v1.functions.call');
         });
+
+        // Module Realtime (WebSocket / SSE Tickets & Server Broadcast)
+        Route::middleware(['throttle:zenbase-realtime'])->group(function (): void {
+            Route::post('realtime/token', [RealtimeApiController::class, 'issueToken'])->name('api.v1.realtime.token');
+            Route::post('realtime/broadcast', [RealtimeApiController::class, 'broadcast'])->name('api.v1.realtime.broadcast');
+        });
+
+        // Module Push Notifications (Device Registration, Topics, Store & Forward)
+        Route::middleware(['throttle:zenbase-push'])->group(function (): void {
+            Route::get('push/config', [PushApiController::class, 'config'])->name('api.v1.push.config');
+            Route::post('push/register', [PushApiController::class, 'register'])->name('api.v1.push.register');
+            Route::delete('push/devices/{token}', [PushApiController::class, 'unregister'])->name('api.v1.push.unregister');
+            Route::post('push/topics/subscribe', [PushApiController::class, 'subscribeTopic'])->name('api.v1.push.topics.subscribe');
+            Route::post('push/topics/unsubscribe', [PushApiController::class, 'unsubscribeTopic'])->name('api.v1.push.topics.unsubscribe');
+            Route::get('push/pending', [PushApiController::class, 'pending'])->name('api.v1.push.pending');
+            Route::post('push/ack', [PushApiController::class, 'ack'])->name('api.v1.push.ack');
+        });
+    });
+
+    // Dedicated Push Server Key Sender Endpoint (`X-Zenbase-Push-Key: zb_push_key_...`)
+    Route::middleware(['zenbase.pushsender', 'throttle:zenbase-push'])->group(function (): void {
+        Route::post('push/send', [PushApiController::class, 'send'])->name('api.v1.push.send');
+    });
+
+    // Sovereign UnifiedPush Gateway (authenticated via unguessable `zb_push_...` token)
+    Route::middleware(['throttle:zenbase-push'])->group(function (): void {
+        Route::get('push/up/{app}/{deviceToken}', [PushApiController::class, 'unifiedPushDiscovery'])->name('api.v1.push.up.discovery');
+        Route::post('push/up/{app}/{deviceToken}', [PushApiController::class, 'unifiedPushReceive'])->name('api.v1.push.up.receive');
     });
 });

@@ -2,6 +2,8 @@ import { HttpClient } from './core/http-client.js';
 import { AuthModule } from './modules/auth.js';
 import { CollectionQueryBuilder, DatabaseModule, ZenbaseBlob } from './modules/database.js';
 import { FunctionsModule } from './modules/functions.js';
+import { PushModule } from './modules/push.js';
+import { RealtimeChannel, RealtimeModule } from './modules/realtime.js';
 import { StorageModule } from './modules/storage.js';
 import type { ZenbaseConfig } from './types/index.js';
 
@@ -12,11 +14,15 @@ export class Zenbase {
     public readonly storage: StorageModule;
     public readonly auth: AuthModule;
     public readonly functions: FunctionsModule;
+    public readonly realtime: RealtimeModule;
+    public readonly push: PushModule;
     public readonly blob = ZenbaseBlob;
 
     constructor(config: ZenbaseConfig) {
         this.http = new HttpClient(config);
-        this.database = new DatabaseModule(this.http);
+        this.realtime = new RealtimeModule(this.http, config.webSocket);
+        this.push = new PushModule(this.http, this.realtime);
+        this.database = new DatabaseModule(this.http, this.realtime);
         this.storage = new StorageModule(this.http);
         this.auth = new AuthModule(this.http);
         this.functions = new FunctionsModule(this.http);
@@ -62,6 +68,9 @@ export {
     DatabaseModule,
     FunctionsModule,
     HttpClient,
+    PushModule,
+    RealtimeChannel,
+    RealtimeModule,
     StorageModule,
     ZenbaseBlob,
 };

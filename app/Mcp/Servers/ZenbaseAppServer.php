@@ -7,16 +7,21 @@ use App\Mcp\Prompts\BuildWebFunctionPrompt;
 use App\Mcp\Prompts\BuildWebhookFunctionPrompt;
 use App\Mcp\Prompts\DebugWebFunctionPrompt;
 use App\Mcp\Prompts\DesignCollectionSchemaPrompt;
+use App\Mcp\Prompts\DesignSecurityRulesPrompt;
 use App\Mcp\Prompts\GenerateSdkTypesPrompt;
 use App\Mcp\Prompts\ScaffoldCrudModulePrompt;
 use App\Mcp\Prompts\SetupAuthFlowPrompt;
+use App\Mcp\Prompts\SetupPushNotificationsPrompt;
+use App\Mcp\Prompts\SetupRealtimeFeaturePrompt;
 use App\Mcp\Resources\AppOverviewResource;
 use App\Mcp\Resources\AppSecurityResource;
 use App\Mcp\Resources\CollectionSchemaResource;
 use App\Mcp\Resources\FunctionCodeResource;
 use App\Mcp\Resources\FunctionStubsResource;
+use App\Mcp\Resources\PushDocsResource;
 use App\Mcp\Resources\SdkDocsResource;
 use App\Mcp\Resources\SdkReferenceResource;
+use App\Mcp\Resources\SecurityRulesDocsResource;
 use App\Mcp\Resources\WebFunctionsDocsResource;
 use App\Mcp\Tools\App\GetAppInfoTool;
 use App\Mcp\Tools\Auth\ListTenantUsersTool;
@@ -25,16 +30,24 @@ use App\Mcp\Tools\Database\CreateCollectionTool;
 use App\Mcp\Tools\Database\CreateRecordTool;
 use App\Mcp\Tools\Database\DeleteCollectionTool;
 use App\Mcp\Tools\Database\DeleteRecordTool;
+use App\Mcp\Tools\Database\GetCollectionRulesTool;
 use App\Mcp\Tools\Database\GetCollectionSchemaTool;
 use App\Mcp\Tools\Database\GetRecordTool;
 use App\Mcp\Tools\Database\ListCollectionsTool;
 use App\Mcp\Tools\Database\QueryRecordsTool;
+use App\Mcp\Tools\Database\UpdateCollectionRulesTool;
 use App\Mcp\Tools\Database\UpdateCollectionSchemaTool;
 use App\Mcp\Tools\Database\UpdateRecordTool;
 use App\Mcp\Tools\Functions\GetFunctionCodeTool;
 use App\Mcp\Tools\Functions\InvokeFunctionTool;
 use App\Mcp\Tools\Functions\ListFunctionsTool;
 use App\Mcp\Tools\Functions\UpsertFunctionTool;
+use App\Mcp\Tools\Push\ListPushDevicesTool;
+use App\Mcp\Tools\Push\ListPushMessagesTool;
+use App\Mcp\Tools\Push\ListPushTopicsTool;
+use App\Mcp\Tools\Push\SendPushNotificationTool;
+use App\Mcp\Tools\Realtime\GetRealtimeStatusTool;
+use App\Mcp\Tools\Realtime\PublishRealtimeBroadcastTool;
 use App\Mcp\Tools\Storage\DeleteStorageFileTool;
 use App\Mcp\Tools\Storage\ListStorageFilesTool;
 use Laravel\Mcp\Server;
@@ -46,9 +59,10 @@ use Laravel\Mcp\Server\Attributes\Version;
 #[Version('1.0.0')]
 #[Instructions(<<<'MARKDOWN'
 Serveur MCP officiel d'une application Zenbase (BaaS multi-tenant Laravel + SQLite JSON1).
-Utilise `get_app_info` ou les ressources `zenbase://app/overview` et `zenbase://app/security` pour inspecter l'application courante, ses collections, ses fonctions serverless et ses permissions MCP actives.
+Utilise `get_app_info` ou les ressources `zenbase://app/overview` et `zenbase://app/security` pour inspecter l'application courante, ses collections, ses fonctions serverless, sa configuration Realtime & Push et ses permissions MCP actives.
 Avant d'écrire ou déboguer une Web Function PHP, lis `zenbase://docs/function-stubs` et `zenbase://docs/web-functions` (ou `zenbase://functions/{function}/code`).
 Pour intégrer le SDK JavaScript/TypeScript côté client, consulte `zenbase://docs/sdk-js` et `zenbase://docs/sdk-reference`.
+Pour diagnostiquer ou intégrer Zenbase Realtime et Zenbase Push, utilise `get_realtime_status`, `list_push_devices`, `list_push_topics`, `list_push_messages` et consulte `zenbase://docs/push`.
 MARKDOWN)]
 class ZenbaseAppServer extends Server
 {
@@ -60,10 +74,12 @@ class ZenbaseAppServer extends Server
         GetAppInfoTool::class,
         ListCollectionsTool::class,
         GetCollectionSchemaTool::class,
+        GetCollectionRulesTool::class,
         QueryRecordsTool::class,
         GetRecordTool::class,
         CreateCollectionTool::class,
         UpdateCollectionSchemaTool::class,
+        UpdateCollectionRulesTool::class,
         DeleteCollectionTool::class,
         CreateRecordTool::class,
         UpdateRecordTool::class,
@@ -76,6 +92,12 @@ class ZenbaseAppServer extends Server
         GetFunctionCodeTool::class,
         UpsertFunctionTool::class,
         InvokeFunctionTool::class,
+        GetRealtimeStatusTool::class,
+        PublishRealtimeBroadcastTool::class,
+        ListPushDevicesTool::class,
+        ListPushTopicsTool::class,
+        ListPushMessagesTool::class,
+        SendPushNotificationTool::class,
     ];
 
     protected array $resources = [
@@ -87,6 +109,8 @@ class ZenbaseAppServer extends Server
         WebFunctionsDocsResource::class,
         SdkDocsResource::class,
         SdkReferenceResource::class,
+        PushDocsResource::class,
+        SecurityRulesDocsResource::class,
     ];
 
     protected array $prompts = [
@@ -94,8 +118,11 @@ class ZenbaseAppServer extends Server
         BuildWebFunctionPrompt::class,
         DebugWebFunctionPrompt::class,
         DesignCollectionSchemaPrompt::class,
+        DesignSecurityRulesPrompt::class,
         ScaffoldCrudModulePrompt::class,
         SetupAuthFlowPrompt::class,
+        SetupRealtimeFeaturePrompt::class,
+        SetupPushNotificationsPrompt::class,
         BuildWebhookFunctionPrompt::class,
         AuditAppSecurityPrompt::class,
     ];
@@ -108,7 +135,8 @@ class ZenbaseAppServer extends Server
      *     read_only: bool,
      *     allow_functions: bool,
      *     allow_auth_management: bool,
-     *     allow_storage_write: bool
+     *     allow_storage_write: bool,
+     *     allow_realtime_push: bool
      * }  $settings
      * @return array<int, array{name: string, module: string, access: string, active: bool, description: string}>
      */
@@ -118,15 +146,18 @@ class ZenbaseAppServer extends Server
         $canManageAuth = $canWriteDb && $settings['allow_auth_management'];
         $canWriteStorage = $canWriteDb && $settings['allow_storage_write'];
         $canManageFunctions = $canWriteDb && $settings['allow_functions'];
+        $canManageRealtimePush = $canWriteDb && $settings['allow_realtime_push'];
 
         return [
             ['name' => 'get_app_info', 'module' => 'App', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Métadonnées, compteurs, CORS, clés env et permissions MCP.'],
             ['name' => 'list_collections', 'module' => 'Database', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les collections NoSQL et leurs schémas.'],
             ['name' => 'get_collection_schema', 'module' => 'Database', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Inspecter le schéma de validation d\'une collection.'],
+            ['name' => 'get_collection_rules', 'module' => 'Database', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Inspecter les règles de sécurité (RLS) et la politique par défaut d\'une collection.'],
             ['name' => 'query_records', 'module' => 'Database', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Requêter, filtrer (SQLite JSON1), paginer ou compter des documents.'],
             ['name' => 'get_record', 'module' => 'Database', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lire un document JSON par son ID.'],
             ['name' => 'create_collection', 'module' => 'Database', 'access' => 'write', 'active' => $canWriteDb, 'description' => 'Créer une collection avec schéma optionnel.'],
             ['name' => 'update_collection_schema', 'module' => 'Database', 'access' => 'write', 'active' => $canWriteDb, 'description' => 'Définir, modifier ou retirer le schéma d\'une collection.'],
+            ['name' => 'update_collection_rules', 'module' => 'Database', 'access' => 'write', 'active' => $canWriteDb, 'description' => 'Définir (preset ou expressions), modifier ou supprimer les règles de sécurité d\'une collection.'],
             ['name' => 'delete_collection', 'module' => 'Database', 'access' => 'destructive', 'active' => $canWriteDb, 'description' => 'Supprimer définitivement une collection et ses documents.'],
             ['name' => 'create_record', 'module' => 'Database', 'access' => 'write', 'active' => $canWriteDb, 'description' => 'Insérer un nouveau document JSON.'],
             ['name' => 'update_record', 'module' => 'Database', 'access' => 'write', 'active' => $canWriteDb, 'description' => 'Mettre à jour ou remplacer un document existant.'],
@@ -139,6 +170,12 @@ class ZenbaseAppServer extends Server
             ['name' => 'get_function_code', 'module' => 'Functions', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lire le code source PHP et l\'historique d\'une fonction.'],
             ['name' => 'upsert_function', 'module' => 'Functions', 'access' => 'destructive', 'active' => $canManageFunctions, 'description' => 'Créer ou mettre à jour une Web Function PHP (validée sandbox).'],
             ['name' => 'invoke_function', 'module' => 'Functions', 'access' => 'destructive', 'active' => $canManageFunctions, 'description' => 'Exécuter une Web Function PHP avec un payload JSON.'],
+            ['name' => 'get_realtime_status', 'module' => 'Realtime', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Inspecter la configuration Realtime, les URLs WS/SSE et les connexions en direct.'],
+            ['name' => 'publish_realtime_broadcast', 'module' => 'Realtime', 'access' => 'destructive', 'active' => $canManageRealtimePush, 'description' => 'Publier un événement Broadcast éphémère sur un salon Realtime.'],
+            ['name' => 'list_push_devices', 'module' => 'Push', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les appareils Push enregistrés et leurs topics (sans clés VAPID/p256dh).'],
+            ['name' => 'list_push_topics', 'module' => 'Push', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les topics Push actifs et le nombre d\'appareils abonnés.'],
+            ['name' => 'list_push_messages', 'module' => 'Push', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Consulter l\'historique Store & Forward des notifications Push (statut, transport, erreurs).'],
+            ['name' => 'send_push_notification', 'module' => 'Push', 'access' => 'destructive', 'active' => $canManageRealtimePush, 'description' => 'Envoyer une notification Push souveraine (token, tokens, topic, user_id ou all).'],
         ];
     }
 
@@ -212,6 +249,20 @@ class ZenbaseAppServer extends Server
                 'description' => 'Référence API exhaustive de @hacp0012/zenbase-sdk : toutes les méthodes Database, ZenbaseBlob, Auth, Storage, Functions et types TypeScript.',
                 'usage_example' => '« Consulte zenbase://docs/sdk-reference pour implémenter une pagination et un upload binaire. »',
             ],
+            [
+                'uri' => 'zenbase://docs/push',
+                'mime_type' => 'text/markdown',
+                'is_template' => false,
+                'description' => 'Guide officiel Zenbase Push (FCM-like souverain) : clé zb_push_key_, Web Push VAPID + Service Worker, Flutter/Dart, Store & Forward, Topics, UnifiedPush et $context->push.',
+                'usage_example' => '« Lis zenbase://docs/push et intègre les notifications Web Push avec zenbase-sw.js. »',
+            ],
+            [
+                'uri' => 'zenbase://docs/database-rules',
+                'mime_type' => 'text/markdown',
+                'is_template' => false,
+                'description' => 'Guide officiel des Règles de Sécurité de Base de Données (RLS) : syntaxe AST, variables auth/doc/input/changed, pushdown SQLite JSON1, 5 presets et Realtime.',
+                'usage_example' => '« Lis zenbase://docs/database-rules et sécurise la collection orders en mode propriétaire uniquement. »',
+            ],
         ];
     }
 
@@ -263,6 +314,15 @@ class ZenbaseAppServer extends Server
                 ],
             ],
             [
+                'name' => 'design-security-rules',
+                'description' => 'Analyse le schéma réel et les règles actuelles d’une collection pour concevoir des règles RLS prêtes pour la production (list, get, create, update, delete).',
+                'use_case' => 'Sécuriser les accès directs via la clé publique zb_pub_ (propriétaire uniquement, brouillons privés, champs immuables).',
+                'arguments' => [
+                    ['name' => 'collection', 'required' => true, 'description' => 'Nom de la collection à sécuriser.'],
+                    ['name' => 'requirements', 'required' => false, 'description' => 'Exigences d’accès métier.'],
+                ],
+            ],
+            [
                 'name' => 'scaffold-crud-module',
                 'description' => 'Lit le schéma réel et des exemples de documents d’une collection pour générer un module CRUD typé complet avec @hacp0012/zenbase-sdk.',
                 'use_case' => 'Générer en une commande les services, hooks, filtres JSON1 et pagination pour une collection dans React, Next.js ou Vue.',
@@ -278,6 +338,25 @@ class ZenbaseAppServer extends Server
                 'arguments' => [
                     ['name' => 'method', 'required' => false, 'description' => 'password, otp ou both (défaut : both).'],
                     ['name' => 'framework', 'required' => false, 'description' => 'Stack frontend cible (défaut : React + TypeScript).'],
+                ],
+            ],
+            [
+                'name' => 'setup-realtime-feature',
+                'description' => 'Guide l’agent pour intégrer Zenbase Realtime (abonnements DB, Presence ou Broadcast) en JS/TS ou Flutter/Dart selon la politique Realtime de l’application.',
+                'use_case' => 'Ajouter un tableau temps réel, des indicateurs de présence en ligne ou un chat/tableau collaboratif en WebSocket + fallback SSE.',
+                'arguments' => [
+                    ['name' => 'feature', 'required' => false, 'description' => 'db, presence ou broadcast (défaut : db).'],
+                    ['name' => 'collection', 'required' => false, 'description' => 'Collection ou nom de salon cible (optionnel).'],
+                    ['name' => 'framework', 'required' => false, 'description' => 'Stack client cible (ex. React + TypeScript, Flutter / Dart).'],
+                ],
+            ],
+            [
+                'name' => 'setup-push-notifications',
+                'description' => 'Guide l’agent pour intégrer Zenbase Push souverain (Web Push VAPID + zenbase-sw.js, Flutter/Dart Store & Forward, envoi backend zb_push_key_ ou UnifiedPush).',
+                'use_case' => 'Mettre en place des notifications Push de bout en bout sans Google FCM/Firebase tout en respectant la séparation zb_pub_ / zb_push_key_.',
+                'arguments' => [
+                    ['name' => 'platform', 'required' => false, 'description' => 'web, flutter, backend ou unifiedpush (défaut : web).'],
+                    ['name' => 'topic', 'required' => false, 'description' => 'Topic d’exemple à abonner ou cibler (défaut : announcements).'],
                 ],
             ],
             [

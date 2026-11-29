@@ -5,6 +5,8 @@ namespace App\Modules\Functions\Services;
 use App\Models\App;
 use App\Modules\Auth\Models\TenantUser;
 use App\Modules\Database\Engines\NoSqlDatabaseEngine;
+use App\Modules\Push\Services\PushService;
+use App\Modules\Realtime\Services\RealtimePublisherService;
 use App\Modules\Storage\Services\StorageManagerService;
 
 class ZenbaseFunctionContext
@@ -24,6 +26,10 @@ class ZenbaseFunctionContext
 
     public FunctionHttpClient $http;
 
+    public FunctionRealtimeService $realtime;
+
+    public FunctionPushService $push;
+
     /**
      * @param  array<string, string>  $envVariables
      */
@@ -33,6 +39,8 @@ class ZenbaseFunctionContext
         StorageManagerService $storageManager,
         array $envVariables = [],
         ?TenantUser $tenantUser = null,
+        ?RealtimePublisherService $realtimePublisher = null,
+        ?PushService $pushService = null,
     ) {
         $rateLimits = $app->rateLimitSettings();
 
@@ -42,6 +50,14 @@ class ZenbaseFunctionContext
         $this->http = new FunctionHttpClient(
             maxRequestsPerInvocation: $rateLimits['function_http_per_invocation'],
             maxTimeoutSeconds: $rateLimits['function_http_timeout_seconds'],
+        );
+        $this->realtime = new FunctionRealtimeService(
+            $app,
+            $realtimePublisher ?? app(RealtimePublisherService::class),
+        );
+        $this->push = new FunctionPushService(
+            $app,
+            $pushService ?? app(PushService::class),
         );
 
         $this->storage = new class($app, $storageManager)

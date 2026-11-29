@@ -3,11 +3,14 @@ import {
     Activity,
     ArrowRight,
     BarChart3,
+    Bell,
+    Bot,
     Cpu,
     Database,
     FolderOpen,
     HardDrive,
     KeyRound,
+    Radio,
     ShieldCheck,
     Users,
     Zap,
@@ -84,6 +87,35 @@ type FunctionsStats = {
     recent_runs: FunctionRunPoint[];
 };
 
+type RealtimeSummary = {
+    enabled: boolean;
+    server_configured: boolean;
+    server_online: boolean;
+    active_connections: number;
+    max_connections: number;
+    account_max_connections: number;
+    allow_db_events: boolean;
+    allow_presence: boolean;
+    allow_broadcast: boolean;
+};
+
+type PushSummary = {
+    enabled: boolean;
+    devices_count: number;
+    topics_count: number;
+    delivered_count: number;
+    queued_count: number;
+    has_vapid_keys: boolean;
+};
+
+type SecuritySummary = {
+    default_rules_policy: 'open' | 'deny';
+    protected_collections_count: number;
+    total_collections_count: number;
+    mcp_enabled: boolean;
+    mcp_read_only: boolean;
+};
+
 type AppAnalytics = {
     daily_activity: DailyActivityPoint[];
     total_records: number;
@@ -92,9 +124,17 @@ type AppAnalytics = {
     storage_quota: StorageQuotaSummary;
     auth_breakdown: AuthBreakdown;
     functions_stats: FunctionsStats;
+    realtime_summary?: RealtimeSummary;
+    push_summary?: PushSummary;
+    security_summary?: SecuritySummary;
 };
 
-type ActivityMetricFilter = 'all' | 'records' | 'users' | 'files' | 'function_runs';
+type ActivityMetricFilter =
+    | 'all'
+    | 'records'
+    | 'users'
+    | 'files'
+    | 'function_runs';
 
 const STORAGE_COLORS: Record<string, { stroke: string; dot: string }> = {
     images: { stroke: '#10b981', dot: 'bg-emerald-500' },
@@ -147,12 +187,7 @@ export default function ClientAppShow({
     const maxDailyValue = useMemo(() => {
         const values = dailyActivity.map((day) => {
             if (activityFilter === 'all') {
-                return (
-                    day.records +
-                    day.users +
-                    day.files +
-                    day.function_runs
-                );
+                return day.records + day.users + day.files + day.function_runs;
             }
 
             return day[activityFilter];
@@ -202,7 +237,9 @@ export default function ClientAppShow({
 
         return Math.min(
             100,
-            Math.round((analytics.storage_quota.user_used_bytes / maxBytes) * 100),
+            Math.round(
+                (analytics.storage_quota.user_used_bytes / maxBytes) * 100,
+            ),
         );
     }, [analytics.storage_quota]);
 
@@ -221,10 +258,12 @@ export default function ClientAppShow({
     }, [analytics.functions_stats.recent_runs]);
 
     const activeDayTooltip =
-        hoveredDayIndex !== null ? dailyActivity[hoveredDayIndex] ?? null : null;
+        hoveredDayIndex !== null
+            ? (dailyActivity[hoveredDayIndex] ?? null)
+            : null;
     const activeRunTooltip =
         hoveredRunIndex !== null
-            ? analytics.functions_stats.recent_runs[hoveredRunIndex] ?? null
+            ? (analytics.functions_stats.recent_runs[hoveredRunIndex] ?? null)
             : null;
 
     const totalAuth = analytics.auth_breakdown.total;
@@ -327,10 +366,16 @@ export default function ClientAppShow({
                                             app.files?.length ??
                                             0}{' '}
                                         /{' '}
-                                        {analytics.functions_stats.total_functions}
+                                        {
+                                            analytics.functions_stats
+                                                .total_functions
+                                        }
                                     </span>
                                     <p className="mt-0.5 text-xs text-muted-foreground">
-                                        {analytics.functions_stats.active_functions}{' '}
+                                        {
+                                            analytics.functions_stats
+                                                .active_functions
+                                        }{' '}
                                         fonction(s) active(s)
                                     </p>
                                 </div>
@@ -339,6 +384,235 @@ export default function ClientAppShow({
                         </CardContent>
                     </Card>
                 </div>
+
+                {/* Realtime, Push, Security Rules & MCP Status Strip */}
+                {(analytics.realtime_summary ||
+                    analytics.push_summary ||
+                    analytics.security_summary) && (
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        {analytics.realtime_summary && (
+                            <Card>
+                                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                                    <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
+                                        <Radio className="size-3.5 text-emerald-500" />
+                                        Realtime (WS &amp; SSE)
+                                    </CardTitle>
+                                    <Badge
+                                        variant={
+                                            analytics.realtime_summary.enabled
+                                                ? 'default'
+                                                : 'secondary'
+                                        }
+                                        className={
+                                            analytics.realtime_summary.enabled
+                                                ? 'bg-emerald-500/15 text-[10px] text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                                                : 'text-[10px]'
+                                        }
+                                    >
+                                        {analytics.realtime_summary.enabled
+                                            ? analytics.realtime_summary
+                                                  .server_online
+                                                ? 'En ligne'
+                                                : 'Actif'
+                                            : 'Désactivé'}
+                                    </Badge>
+                                </CardHeader>
+                                <CardContent className="space-y-2">
+                                    <div className="flex items-baseline justify-between">
+                                        <span className="font-mono text-xl font-bold">
+                                            {
+                                                analytics.realtime_summary
+                                                    .active_connections
+                                            }{' '}
+                                            <span className="text-xs font-normal text-muted-foreground">
+                                                /{' '}
+                                                {
+                                                    analytics.realtime_summary
+                                                        .max_connections
+                                                }
+                                            </span>
+                                        </span>
+                                        <Link
+                                            href={`/dashboard/apps/${app.id}/realtime`}
+                                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                                        >
+                                            Configurer
+                                            <ArrowRight className="size-3" />
+                                        </Link>
+                                    </div>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        Plafond compte :{' '}
+                                        {
+                                            analytics.realtime_summary
+                                                .account_max_connections
+                                        }{' '}
+                                        conn./app
+                                    </p>
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        {analytics.push_summary && (
+                            <Card>
+                                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                                    <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
+                                        <Bell className="size-3.5 text-blue-500" />
+                                        Zenbase Push
+                                    </CardTitle>
+                                    <Badge
+                                        variant={
+                                            analytics.push_summary.enabled
+                                                ? 'default'
+                                                : 'secondary'
+                                        }
+                                        className={
+                                            analytics.push_summary.enabled
+                                                ? 'bg-blue-500/15 text-[10px] text-blue-700 hover:bg-blue-500/15 dark:text-blue-300'
+                                                : 'text-[10px]'
+                                        }
+                                    >
+                                        {analytics.push_summary.enabled
+                                            ? 'Actif'
+                                            : 'Désactivé'}
+                                    </Badge>
+                                </CardHeader>
+                                <CardContent className="space-y-2">
+                                    <div className="flex items-baseline justify-between">
+                                        <span className="font-mono text-xl font-bold">
+                                            {
+                                                analytics.push_summary
+                                                    .devices_count
+                                            }{' '}
+                                            <span className="text-xs font-normal text-muted-foreground">
+                                                appareil(s)
+                                            </span>
+                                        </span>
+                                        <Link
+                                            href={`/dashboard/apps/${app.id}/push`}
+                                            className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                                        >
+                                            Console
+                                            <ArrowRight className="size-3" />
+                                        </Link>
+                                    </div>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        {
+                                            analytics.push_summary.topics_count
+                                        }{' '}
+                                        topic(s) ·{' '}
+                                        {analytics.push_summary.delivered_count}{' '}
+                                        livrée(s)
+                                    </p>
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        {analytics.security_summary && (
+                            <>
+                                <Card>
+                                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                                        <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
+                                            <ShieldCheck className="size-3.5 text-emerald-500" />
+                                            Règles DB (RLS)
+                                        </CardTitle>
+                                        <Badge
+                                            variant="secondary"
+                                            className={
+                                                analytics.security_summary
+                                                    .default_rules_policy ===
+                                                'deny'
+                                                    ? 'bg-emerald-500/15 text-[10px] text-emerald-700 dark:text-emerald-300'
+                                                    : 'bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300'
+                                            }
+                                        >
+                                            {analytics.security_summary
+                                                .default_rules_policy === 'deny'
+                                                ? 'Prod (Fermé)'
+                                                : 'Dev (Ouvert)'}
+                                        </Badge>
+                                    </CardHeader>
+                                    <CardContent className="space-y-2">
+                                        <div className="flex items-baseline justify-between">
+                                            <span className="font-mono text-xl font-bold">
+                                                {
+                                                    analytics.security_summary
+                                                        .protected_collections_count
+                                                }{' '}
+                                                <span className="text-xs font-normal text-muted-foreground">
+                                                    /{' '}
+                                                    {
+                                                        analytics
+                                                            .security_summary
+                                                            .total_collections_count
+                                                    }
+                                                </span>
+                                            </span>
+                                            <Link
+                                                href={`/dashboard/apps/${app.id}/database`}
+                                                className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                                            >
+                                                Règles
+                                                <ArrowRight className="size-3" />
+                                            </Link>
+                                        </div>
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Collection(s) avec règles explicites
+                                        </p>
+                                    </CardContent>
+                                </Card>
+
+                                <Card>
+                                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                                        <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
+                                            <Bot className="size-3.5 text-purple-500" />
+                                            Serveur MCP (IA)
+                                        </CardTitle>
+                                        <Badge
+                                            variant={
+                                                analytics.security_summary
+                                                    .mcp_enabled
+                                                    ? 'default'
+                                                    : 'secondary'
+                                            }
+                                            className={
+                                                analytics.security_summary
+                                                    .mcp_enabled
+                                                    ? 'bg-purple-500/15 text-[10px] text-purple-700 hover:bg-purple-500/15 dark:text-purple-300'
+                                                    : 'text-[10px]'
+                                            }
+                                        >
+                                            {analytics.security_summary
+                                                .mcp_enabled
+                                                ? analytics.security_summary
+                                                      .mcp_read_only
+                                                    ? 'Lecture seule'
+                                                    : 'Lecture/Écriture'
+                                                : 'Désactivé'}
+                                        </Badge>
+                                    </CardHeader>
+                                    <CardContent className="space-y-2">
+                                        <div className="flex items-baseline justify-between">
+                                            <span className="font-mono text-sm font-semibold">
+                                                POST /mcp
+                                            </span>
+                                            <Link
+                                                href={`/dashboard/apps/${app.id}/mcp`}
+                                                className="inline-flex items-center gap-1 text-xs font-medium text-purple-600 hover:underline dark:text-purple-400"
+                                            >
+                                                Configurer
+                                                <ArrowRight className="size-3" />
+                                            </Link>
+                                        </div>
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Outils DB, Functions, Realtime &amp;
+                                            Push
+                                        </p>
+                                    </CardContent>
+                                </Card>
+                            </>
+                        )}
+                    </div>
+                )}
 
                 {/* Primary Charts Row: 7-Day Activity & Storage Breakdown */}
                 <div className="grid gap-6 lg:grid-cols-12">

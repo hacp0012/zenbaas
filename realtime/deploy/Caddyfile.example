@@ -1,0 +1,5 @@
+realtime.example.com {
+    reverse_proxy 127.0.0.1:6002 {
+        flush_interval -1
+    }
+}

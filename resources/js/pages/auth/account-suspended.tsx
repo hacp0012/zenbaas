@@ -24,6 +24,7 @@ type AccountSuspendedProps = {
     name: string;
     isExpired: boolean;
     expiresAt: string | null;
+    supportEmail?: string | null;
 };
 
 export default function AccountSuspended({
@@ -31,6 +32,7 @@ export default function AccountSuspended({
     name,
     isExpired,
     expiresAt,
+    supportEmail,
 }: AccountSuspendedProps) {
     const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
     const formattedDate = expiresAt
@@ -126,6 +128,25 @@ export default function AccountSuspended({
                                 période d&apos;utilisation ou la réactivation de
                                 votre compte.
                             </p>
+                            {supportEmail && (
+                                <div className="mt-3">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
+                                        asChild
+                                        className="w-full"
+                                    >
+                                        <a
+                                            href={`mailto:${supportEmail}?subject=${encodeURIComponent(`Demande de réactivation — ${email}`)}`}
+                                        >
+                                            <Mail className="mr-2 size-3.5" />
+                                            Contacter le support ({supportEmail}
+                                            )
+                                        </a>
+                                    </Button>
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex justify-end pt-2">

@@ -2,9 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\PlatformSetting;
+use App\Models\SupportMessage;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Inertia\Middleware;
+use Throwable;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -49,6 +53,7 @@ class HandleInertiaRequests extends Middleware
                     ...$user->toArray(),
                     'max_apps' => (int) ($user->max_apps ?? 1),
                     'max_storage_mb' => $user->max_storage_mb !== null ? (int) $user->max_storage_mb : null,
+                    'max_connections_per_app' => $user->maxConnectionsPerApp(),
                     'used_storage_bytes' => $user->is_admin ? 0 : $user->usedStorageBytes(),
                     'expires_at' => $user->expires_at?->toIso8601String(),
                     'created_at' => $user->created_at?->toIso8601String(),
@@ -75,6 +80,31 @@ class HandleInertiaRequests extends Middleware
                     'info' => $info,
                     'status' => $status,
                     'functionResult' => $request->session()->get('functionResult'),
+                    'importReport' => $request->session()->get('importReport'),
+                ];
+            },
+            'support' => function () use ($user): array {
+                $unreadCount = 0;
+
+                if ($user !== null) {
+                    try {
+                        if (Schema::hasTable('support_messages')) {
+                            $unreadCount = $user->is_admin
+                                ? SupportMessage::query()->whereNull('admin_read_at')->count()
+                                : SupportMessage::query()
+                                    ->where('user_id', $user->id)
+                                    ->whereNull('client_read_at')
+                                    ->whereHas('replies', fn ($q) => $q->where('is_admin_reply', true))
+                                    ->count();
+                        }
+                    } catch (Throwable) {
+                        $unreadCount = 0;
+                    }
+                }
+
+                return [
+                    'email' => PlatformSetting::supportEmail(),
+                    'unread_count' => $unreadCount,
                 ];
             },
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',

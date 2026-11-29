@@ -4,9 +4,14 @@ export interface ZenbaseConfig {
      */
     endpoint: string;
     /**
-     * Clé d'API de l'application (`zb_pub_...` côté client ou `zb_sec_...` côté serveur Node.js)
+     * Clé d'API de l'application (`zb_pub_...` côté client ou `zb_sec_...` côté serveur Node.js).
+     * Optionnelle si `pushKey` est fourni uniquement pour l'envoi de notifications Push.
      */
-    apiKey: string;
+    apiKey?: string;
+    /**
+     * Clé serveur Push dédiée (`zb_push_key_...`) pour les backends et packages tiers qui envoient uniquement des notifications.
+     */
+    pushKey?: string;
     /**
      * En-têtes HTTP personnalisés optionnels
      */
@@ -19,6 +24,10 @@ export interface ZenbaseConfig {
      * Délai maximal en millisecondes avant l'annulation automatique d'une requête HTTP
      */
     timeoutMs?: number;
+    /**
+     * Constructeur WebSocket personnalisé optionnel (utile sur Node.js < 22 ou dans les tests)
+     */
+    webSocket?: typeof WebSocket;
 }
 
 export type FilterOperator =
@@ -198,4 +207,148 @@ export interface ZenbaseBlobValue {
     name?: string | null;
     size: number;
     data: string;
+}
+
+export type ZenbaseRealtimeStatus =
+    | 'disconnected'
+    | 'connecting'
+    | 'connected'
+    | 'reconnecting'
+    | 'error';
+
+export type ZenbaseRealtimeDbEventName =
+    | 'record.created'
+    | 'record.updated'
+    | 'record.deleted'
+    | 'collection.deleted';
+
+export interface ZenbaseRealtimeTokenResponse {
+    token: string;
+    ws_url: string;
+    sse_url: string;
+    expires_at: string;
+    ttl_seconds: number;
+    capabilities: {
+        db: boolean;
+        presence: boolean;
+        broadcast: boolean;
+    };
+}
+
+export interface ZenbaseRealtimeDbEvent<T = Record<string, unknown>> {
+    type: 'db';
+    channel: string;
+    event: ZenbaseRealtimeDbEventName;
+    collection: string;
+    record_id: string | null;
+    record: ZenbaseDocument<T> | null;
+    timestamp: string;
+}
+
+export interface ZenbaseRealtimeBroadcastEvent<T = Record<string, unknown>> {
+    type: 'broadcast';
+    channel: string;
+    event: string;
+    payload: T;
+    sender: {
+        connection_id: string;
+        user_id: string | null;
+    };
+    timestamp: string;
+}
+
+export interface ZenbaseRealtimePresenceMember<S = Record<string, unknown>> {
+    key: string;
+    connection_id: string;
+    user: {
+        id: string;
+        email: string;
+        name: string | null;
+    } | null;
+    state: S;
+    joined_at: string;
+}
+
+export interface ZenbaseRealtimePresenceEvent<S = Record<string, unknown>> {
+    type: 'presence.sync' | 'presence.join' | 'presence.update' | 'presence.leave';
+    channel: string;
+    members?: Array<ZenbaseRealtimePresenceMember<S>>;
+    member?: ZenbaseRealtimePresenceMember<S>;
+    timestamp?: string;
+}
+
+export interface ZenbaseRealtimeSubscribeOptions {
+    recordId?: string | null;
+    filters?: QueryFilter[];
+    events?: ZenbaseRealtimeDbEventName[];
+    transport?: 'ws' | 'sse';
+}
+
+export interface ZenbasePushConfigResponse {
+    enabled: boolean;
+    vapid_public_key: string | null;
+    require_auth_to_register?: boolean;
+    capabilities: {
+        web_push: boolean;
+        ws_push: boolean;
+        unifiedpush: boolean;
+    };
+}
+
+export interface ZenbasePushDevice {
+    device_id: string;
+    token: string;
+    platform: 'web' | 'ws' | 'sse' | 'android' | 'desktop' | 'unifiedpush' | string;
+    device_name: string | null;
+    user_id: string | null;
+    topics: string[];
+    last_seq_acked: number;
+    unifiedpush_endpoint: string | null;
+}
+
+export interface ZenbasePushNotificationPayload {
+    title?: string | null;
+    body?: string | null;
+    icon?: string | null;
+    click_action?: string | null;
+}
+
+export interface ZenbasePushMessage {
+    id: string;
+    seq: number;
+    notification: ZenbasePushNotificationPayload;
+    data: Record<string, unknown>;
+    priority?: 'normal' | 'high' | string;
+    timestamp?: string;
+}
+
+export interface ZenbasePushGetTokenOptions {
+    transport?: 'auto' | 'web' | 'ws' | 'sse' | 'desktop' | 'unifiedpush';
+    serviceWorkerPath?: string;
+    deviceName?: string;
+    existingToken?: string;
+    metadata?: Record<string, unknown>;
+}
+
+export interface ZenbasePushSendOptions {
+    to:
+        | { token: string }
+        | { tokens: string[] }
+        | { topic: string }
+        | { user_id: string }
+        | { all: true };
+    notification?: ZenbasePushNotificationPayload;
+    data?: Record<string, unknown>;
+    ttl?: number;
+    priority?: 'normal' | 'high';
+}
+
+export interface ZenbasePushSendReport {
+    batch_id: string;
+    targeted: number;
+    delivered_live: number;
+    dispatched_webpush: number;
+    queued: number;
+    failed: number;
+    pruned_devices: number;
 }

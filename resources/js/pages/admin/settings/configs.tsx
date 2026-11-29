@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import {
     Activity,
     AlertTriangle,
+    Bell,
     Bot,
     CalendarClock,
     Clock,
@@ -12,8 +13,10 @@ import {
     KeyRound,
     Layers,
     Mail,
+    Radio,
     Send,
     SlidersHorizontal,
+    Smartphone,
     Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -29,6 +32,7 @@ type PlatformConfigs = {
     default_user_expiration_days: number | null;
     default_user_max_storage_mb: number | null;
     default_user_max_apps: number;
+    default_user_max_connections_per_app: number;
     default_rate_limit_enabled: boolean;
     default_rate_limit_key_by: 'app' | 'ip';
     default_api_rate_limit: number;
@@ -41,6 +45,17 @@ type PlatformConfigs = {
     default_function_mail_max_recipients: number;
     default_function_http_per_invocation: number;
     default_function_http_timeout_seconds: number;
+    default_realtime_enabled: boolean;
+    default_realtime_max_connections: number;
+    default_realtime_max_payload_kb: number;
+    default_realtime_require_auth: boolean;
+    default_push_enabled: boolean;
+    default_push_max_devices: number;
+    default_push_default_ttl_seconds: number;
+    default_push_require_auth_to_register: boolean;
+    default_push_allow_secret_key_send: boolean;
+    default_push_vapid_subject: string;
+    support_email: string | null;
 };
 
 type RateLimitPresetValues = {
@@ -195,7 +210,9 @@ function ConfigSettingRow({
                         max={max}
                         disabled={isInputDisabled}
                         value={value}
-                        onChange={(e) => onChange(Number(e.target.value) || min)}
+                        onChange={(e) =>
+                            onChange(Number(e.target.value) || min)
+                        }
                         className="h-9 w-28 font-mono text-xs"
                     />
                     <span className="w-20 font-mono text-[11px] text-muted-foreground">
@@ -224,6 +241,8 @@ export default function AdminSettingsConfigs({
             configs.default_user_expiration_days ?? 30,
         default_user_max_storage_mb: configs.default_user_max_storage_mb ?? 100,
         default_user_max_apps: configs.default_user_max_apps,
+        default_user_max_connections_per_app:
+            configs.default_user_max_connections_per_app,
         default_rate_limit_enabled: configs.default_rate_limit_enabled,
         default_rate_limit_key_by: configs.default_rate_limit_key_by,
         default_api_rate_limit: configs.default_api_rate_limit,
@@ -241,6 +260,22 @@ export default function AdminSettingsConfigs({
             configs.default_function_http_per_invocation,
         default_function_http_timeout_seconds:
             configs.default_function_http_timeout_seconds,
+        default_realtime_enabled: configs.default_realtime_enabled,
+        default_realtime_max_connections:
+            configs.default_realtime_max_connections,
+        default_realtime_max_payload_kb:
+            configs.default_realtime_max_payload_kb,
+        default_realtime_require_auth: configs.default_realtime_require_auth,
+        default_push_enabled: configs.default_push_enabled,
+        default_push_max_devices: configs.default_push_max_devices,
+        default_push_default_ttl_seconds:
+            configs.default_push_default_ttl_seconds,
+        default_push_require_auth_to_register:
+            configs.default_push_require_auth_to_register,
+        default_push_allow_secret_key_send:
+            configs.default_push_allow_secret_key_send,
+        default_push_vapid_subject: configs.default_push_vapid_subject,
+        support_email: configs.support_email ?? '',
     });
 
     function handleSave(e: FormEvent) {
@@ -257,6 +292,17 @@ export default function AdminSettingsConfigs({
                 1,
                 Number(data.default_user_max_apps) || 1,
             ),
+            default_user_max_connections_per_app: Math.max(
+                1,
+                Math.min(
+                    10000,
+                    Number(data.default_user_max_connections_per_app) || 100,
+                ),
+            ),
+            support_email:
+                data.support_email.trim() !== ''
+                    ? data.support_email.trim()
+                    : null,
         }));
         form.submit(updateConfigs(), {
             preserveScroll: true,
@@ -399,6 +445,33 @@ export default function AdminSettingsConfigs({
                                 error={form.errors.default_user_max_apps}
                                 onChange={(v) =>
                                     form.setData('default_user_max_apps', v)
+                                }
+                            />
+
+                            <ConfigSettingRow
+                                id="cfg-max-connections-per-app"
+                                icon={
+                                    <Smartphone className="size-4 text-muted-foreground" />
+                                }
+                                label="Max connexions simultanées par application"
+                                tag="Ressources VPS"
+                                description="Plafond par défaut d'appareils connectés simultanément (WebSocket / SSE) par application pour chaque nouveau compte client (1 à 10 000)."
+                                unit="appareils"
+                                min={1}
+                                max={10000}
+                                value={
+                                    form.data
+                                        .default_user_max_connections_per_app
+                                }
+                                error={
+                                    form.errors
+                                        .default_user_max_connections_per_app
+                                }
+                                onChange={(v) =>
+                                    form.setData(
+                                        'default_user_max_connections_per_app',
+                                        v,
+                                    )
                                 }
                             />
                         </div>
@@ -668,9 +741,13 @@ export default function AdminSettingsConfigs({
                             </h2>
                             <p className="mt-0.5 text-xs text-muted-foreground">
                                 Limites appliquées par défaut à{' '}
-                                <code className="font-mono">$context-&gt;mail</code>{' '}
+                                <code className="font-mono">
+                                    $context-&gt;mail
+                                </code>{' '}
                                 et{' '}
-                                <code className="font-mono">$context-&gt;http</code>{' '}
+                                <code className="font-mono">
+                                    $context-&gt;http
+                                </code>{' '}
                                 dans le sandbox PHP de chaque nouvelle
                                 application.
                             </p>
@@ -810,6 +887,368 @@ export default function AdminSettingsConfigs({
                                     )
                                 }
                             />
+                        </div>
+                    </section>
+
+                    {/* Section 5: Realtime Default Settings */}
+                    <section className="space-y-4">
+                        <div className="pb-1">
+                            <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                                Realtime par défaut (WebSocket &amp; SSE)
+                            </h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                Valeurs appliquées automatiquement aux nouvelles
+                                applications avant personnalisation dans leur
+                                onglet Realtime.
+                            </p>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <label
+                                htmlFor="cfg-rt-enabled"
+                                className="flex cursor-pointer items-start gap-3 rounded-xl bg-muted/40 p-3.5"
+                            >
+                                <Checkbox
+                                    id="cfg-rt-enabled"
+                                    checked={form.data.default_realtime_enabled}
+                                    onCheckedChange={(checked) =>
+                                        form.setData(
+                                            'default_realtime_enabled',
+                                            checked === true,
+                                        )
+                                    }
+                                    className="mt-0.5"
+                                />
+                                <span className="space-y-0.5">
+                                    <span className="block text-xs font-semibold">
+                                        Activer Realtime par défaut
+                                    </span>
+                                    <span className="block text-[11px] text-muted-foreground">
+                                        Autorise d&apos;emblée les connexions WS
+                                        et SSE sur les nouvelles apps.
+                                    </span>
+                                </span>
+                            </label>
+
+                            <label
+                                htmlFor="cfg-rt-auth"
+                                className="flex cursor-pointer items-start gap-3 rounded-xl bg-muted/40 p-3.5"
+                            >
+                                <Checkbox
+                                    id="cfg-rt-auth"
+                                    checked={
+                                        form.data.default_realtime_require_auth
+                                    }
+                                    onCheckedChange={(checked) =>
+                                        form.setData(
+                                            'default_realtime_require_auth',
+                                            checked === true,
+                                        )
+                                    }
+                                    className="mt-0.5"
+                                />
+                                <span className="space-y-0.5">
+                                    <span className="block text-xs font-semibold">
+                                        Exiger Auth utilisateur par défaut
+                                    </span>
+                                    <span className="block text-[11px] text-muted-foreground">
+                                        Requiert un token <code>zb_token_</code>{' '}
+                                        pour les clients utilisant la clé
+                                        publique.
+                                    </span>
+                                </span>
+                            </label>
+                        </div>
+
+                        <div className="divide-y divide-border/50">
+                            <ConfigSettingRow
+                                id="cfg-rt-max-conn"
+                                icon={
+                                    <Radio className="size-4 text-muted-foreground" />
+                                }
+                                label="Connexions simultanées max"
+                                tag="WS + SSE"
+                                description="Nombre maximal de connexions Realtime simultanées par application (1 à 10 000)."
+                                unit="conn."
+                                min={1}
+                                max={10000}
+                                value={
+                                    form.data.default_realtime_max_connections
+                                }
+                                error={
+                                    form.errors.default_realtime_max_connections
+                                }
+                                onChange={(v) =>
+                                    form.setData(
+                                        'default_realtime_max_connections',
+                                        v,
+                                    )
+                                }
+                            />
+
+                            <ConfigSettingRow
+                                id="cfg-rt-payload"
+                                icon={
+                                    <Activity className="size-4 text-muted-foreground" />
+                                }
+                                label="Taille max payload Broadcast / Presence"
+                                tag="Temps réel"
+                                description="Taille maximale autorisée par message Broadcast ou état Presence (1 à 256 Ko)."
+                                unit="Ko"
+                                min={1}
+                                max={256}
+                                value={
+                                    form.data.default_realtime_max_payload_kb
+                                }
+                                error={
+                                    form.errors.default_realtime_max_payload_kb
+                                }
+                                onChange={(v) =>
+                                    form.setData(
+                                        'default_realtime_max_payload_kb',
+                                        v,
+                                    )
+                                }
+                            />
+                        </div>
+                    </section>
+
+                    {/* Section 6: Push Notifications Default Settings */}
+                    <section className="space-y-4">
+                        <div className="pb-1">
+                            <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                                Push Notifications par défaut (Zenbase Push)
+                            </h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                Paramètres souverains par défaut appliqués aux
+                                nouvelles applications (Web Push VAPID, Store
+                                &amp; Forward et UnifiedPush).
+                            </p>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-3">
+                            <label
+                                htmlFor="cfg-push-enabled"
+                                className="flex cursor-pointer items-start gap-3 rounded-xl bg-muted/40 p-3.5"
+                            >
+                                <Checkbox
+                                    id="cfg-push-enabled"
+                                    checked={form.data.default_push_enabled}
+                                    onCheckedChange={(checked) =>
+                                        form.setData(
+                                            'default_push_enabled',
+                                            checked === true,
+                                        )
+                                    }
+                                    className="mt-0.5"
+                                />
+                                <span className="space-y-0.5">
+                                    <span className="block text-xs font-semibold">
+                                        Activer Push par défaut
+                                    </span>
+                                    <span className="block text-[11px] text-muted-foreground">
+                                        Active Zenbase Push sur les nouvelles
+                                        apps.
+                                    </span>
+                                </span>
+                            </label>
+
+                            <label
+                                htmlFor="cfg-push-auth"
+                                className="flex cursor-pointer items-start gap-3 rounded-xl bg-muted/40 p-3.5"
+                            >
+                                <Checkbox
+                                    id="cfg-push-auth"
+                                    checked={
+                                        form.data
+                                            .default_push_require_auth_to_register
+                                    }
+                                    onCheckedChange={(checked) =>
+                                        form.setData(
+                                            'default_push_require_auth_to_register',
+                                            checked === true,
+                                        )
+                                    }
+                                    className="mt-0.5"
+                                />
+                                <span className="space-y-0.5">
+                                    <span className="block text-xs font-semibold">
+                                        Auth requise (register)
+                                    </span>
+                                    <span className="block text-[11px] text-muted-foreground">
+                                        Exige <code>zb_token_</code> à
+                                        l&apos;enregistrement.
+                                    </span>
+                                </span>
+                            </label>
+
+                            <label
+                                htmlFor="cfg-push-sec"
+                                className="flex cursor-pointer items-start gap-3 rounded-xl bg-muted/40 p-3.5"
+                            >
+                                <Checkbox
+                                    id="cfg-push-sec"
+                                    checked={
+                                        form.data
+                                            .default_push_allow_secret_key_send
+                                    }
+                                    onCheckedChange={(checked) =>
+                                        form.setData(
+                                            'default_push_allow_secret_key_send',
+                                            checked === true,
+                                        )
+                                    }
+                                    className="mt-0.5"
+                                />
+                                <span className="space-y-0.5">
+                                    <span className="block text-xs font-semibold">
+                                        Autoriser zb_sec_ (send)
+                                    </span>
+                                    <span className="block text-[11px] text-muted-foreground">
+                                        En plus de <code>zb_push_key_</code>.
+                                    </span>
+                                </span>
+                            </label>
+                        </div>
+
+                        <div className="divide-y divide-border/50">
+                            <ConfigSettingRow
+                                id="cfg-push-max-devices"
+                                icon={
+                                    <Smartphone className="size-4 text-muted-foreground" />
+                                }
+                                label="Quota appareils Push max"
+                                tag="zb_push_..."
+                                description="Nombre maximal d'appareils enregistrés par application (1 à 100 000)."
+                                unit="devices"
+                                min={1}
+                                max={100000}
+                                value={form.data.default_push_max_devices}
+                                error={form.errors.default_push_max_devices}
+                                onChange={(v) =>
+                                    form.setData('default_push_max_devices', v)
+                                }
+                            />
+
+                            <ConfigSettingRow
+                                id="cfg-push-ttl"
+                                icon={
+                                    <Bell className="size-4 text-muted-foreground" />
+                                }
+                                label="TTL Store & Forward par défaut"
+                                tag="Rétention"
+                                description="Durée de conservation des notifications hors-ligne avant expiration (60 s à 28 jours)."
+                                unit="secondes"
+                                min={60}
+                                max={2419200}
+                                value={
+                                    form.data.default_push_default_ttl_seconds
+                                }
+                                error={
+                                    form.errors.default_push_default_ttl_seconds
+                                }
+                                onChange={(v) =>
+                                    form.setData(
+                                        'default_push_default_ttl_seconds',
+                                        v,
+                                    )
+                                }
+                            />
+
+                            <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="min-w-0 flex-1 space-y-1">
+                                    <Label
+                                        htmlFor="cfg-push-vapid-subject"
+                                        className="flex items-center gap-2 text-sm font-medium"
+                                    >
+                                        <KeyRound className="size-4 text-muted-foreground" />
+                                        <span>Sujet VAPID par défaut</span>
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Identifiant de contact inclus dans les
+                                        en-têtes JWT Web Push (format{' '}
+                                        <code>mailto:...</code> ou{' '}
+                                        <code>https://...</code>).
+                                    </p>
+                                    {form.errors.default_push_vapid_subject && (
+                                        <p className="text-xs text-red-500">
+                                            {
+                                                form.errors
+                                                    .default_push_vapid_subject
+                                            }
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="w-full shrink-0 sm:w-72">
+                                    <Input
+                                        id="cfg-push-vapid-subject"
+                                        type="text"
+                                        placeholder="mailto:push@zenbase.local"
+                                        value={
+                                            form.data.default_push_vapid_subject
+                                        }
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'default_push_vapid_subject',
+                                                e.target.value,
+                                            )
+                                        }
+                                        className="h-9 font-mono text-xs"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Section 7: Support & Contact E-mail */}
+                    <section className="space-y-2">
+                        <div className="pb-1">
+                            <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                                Support &amp; Contact Client
+                            </h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                Adresse e-mail utilisée lorsque les clients
+                                contactent l&apos;administrateur ou demandent de
+                                nouvelles fonctionnalités par e-mail.
+                            </p>
+                        </div>
+
+                        <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0 flex-1 space-y-1">
+                                <Label
+                                    htmlFor="cfg-support-email"
+                                    className="flex items-center gap-2 text-sm font-medium"
+                                >
+                                    <Mail className="size-4 text-muted-foreground" />
+                                    <span>Adresse e-mail de support</span>
+                                </Label>
+                                <p className="text-xs text-muted-foreground">
+                                    Laissez vide pour n&apos;utiliser que la
+                                    messagerie interne de la plateforme.
+                                </p>
+                                {form.errors.support_email && (
+                                    <p className="text-xs text-red-500">
+                                        {form.errors.support_email}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="w-full shrink-0 sm:w-72">
+                                <Input
+                                    id="cfg-support-email"
+                                    type="email"
+                                    placeholder="support@zenbase.io"
+                                    value={form.data.support_email}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'support_email',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="h-9 text-xs"
+                                />
+                            </div>
                         </div>
                     </section>
 

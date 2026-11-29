@@ -65,6 +65,7 @@ export default function ClientAppMcp({
         allow_functions: mcpSettings.allow_functions,
         allow_auth_management: mcpSettings.allow_auth_management,
         allow_storage_write: mcpSettings.allow_storage_write,
+        allow_realtime_push: mcpSettings.allow_realtime_push,
     });
 
     const [activeClient, setActiveClient] = useState<ClientTab>('cursor');
@@ -113,6 +114,7 @@ export default function ClientAppMcp({
             allow_functions: checked ? false : prev.allow_functions,
             allow_auth_management: checked ? false : prev.allow_auth_management,
             allow_storage_write: checked ? false : prev.allow_storage_write,
+            allow_realtime_push: checked ? false : prev.allow_realtime_push,
         }));
     }
 
@@ -415,6 +417,46 @@ export default function ClientAppMcp({
                                                 Active{' '}
                                                 <code className="font-mono">
                                                     delete_storage_file
+                                                </code>
+                                                .
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-start gap-3">
+                                        <Checkbox
+                                            id="mcp-allow-realtime-push"
+                                            checked={
+                                                form.data.allow_realtime_push
+                                            }
+                                            disabled={
+                                                !form.data.enabled ||
+                                                form.data.read_only
+                                            }
+                                            onCheckedChange={(checked) =>
+                                                form.setData(
+                                                    'allow_realtime_push',
+                                                    checked === true,
+                                                )
+                                            }
+                                            className="mt-0.5"
+                                        />
+                                        <div className="space-y-0.5">
+                                            <Label
+                                                htmlFor="mcp-allow-realtime-push"
+                                                className="cursor-pointer text-xs font-medium"
+                                            >
+                                                Publier Broadcast &amp; envoyer
+                                                des Push
+                                            </Label>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                Active{' '}
+                                                <code className="font-mono">
+                                                    publish_realtime_broadcast
+                                                </code>{' '}
+                                                et{' '}
+                                                <code className="font-mono">
+                                                    send_push_notification
                                                 </code>
                                                 .
                                             </p>

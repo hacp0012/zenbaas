@@ -12,8 +12,10 @@ L'architecture documentaire de Zenbase est organisée de manière décentralisé
 
 | Guide | Emplacement | Description |
 | :--- | :--- | :--- |
+| **Règles de Sécurité DB (RLS)** | `docs/database-rules.md` | [Guide des Règles de Base de Données](./database-rules.md) — Pare-feu par collection et par document (`list`, `get`, `create`, `update`, `delete`), moteur AST sécurisé sans `eval()`, pushdown SQLite JSON1, 5 presets 1-clic et Simulateur Dashboard. |
 | **Web Functions (PHP Serverless)** | `docs/web-functions.md` | [Documentation complète & Stubs IDE](./web-functions.md) — Anatomie d'une fonction, référence `$event` / `$context`, sécurité du sandbox et autocomplétion locale avec `zenbase-stubs.php`. |
-| **Serveur MCP (Agents IA)** | `docs/mcp-server.md` | [Guide du Serveur MCP](./mcp-server.md) — Connexion Streamable HTTP (`POST /mcp`) pour Cursor, Claude Code, VS Code et Antigravity, permissions granulaires, catalogue des 19 tools, 8 resources et 8 prompts guidés. |
+| **Serveur MCP (Agents IA)** | `docs/mcp-server.md` | [Guide du Serveur MCP](./mcp-server.md) — Connexion Streamable HTTP (`POST /mcp`) pour Cursor, Claude Code, VS Code et Antigravity, permissions granulaires, catalogue des tools, resources et prompts guidés. |
+| **Notifications Push (Zenbase Push)** | `docs/push-notifications.md` | [Guide complet Zenbase Push](./push-notifications.md) — Service push 100 % souverain façon FCM : clé serveur dédiée `zb_push_key_`, Web Push VAPID (`zenbase-sw.js`), Store & Forward WS/SSE, passerelle UnifiedPush et `$context->push`. |
 
 ---
 
@@ -21,8 +23,8 @@ L'architecture documentaire de Zenbase est organisée de manière décentralisé
 
 | Langage / Plateforme | Package | Emplacement Monorepo | Statut | Documentation |
 | :--- | :--- | :--- | :--- | :--- |
-| **Node.js & Web (JS / TS)** | `@hacp0012/zenbase-sdk` | `sdks/js-ts/` | ✅ Disponible | [Présentation](sdks/js-ts/README.md) · [Démarrage](sdks/js-ts/docs/getting-started.md) · [Base de données](sdks/js-ts/docs/database.md) · [Auth](sdks/js-ts/docs/auth.md) · [Stockage](sdks/js-ts/docs/storage.md) · [Functions](sdks/js-ts/docs/functions.md) · [Référence API](sdks/js-ts/docs/reference.md) |
-| **Dart / Flutter** (Mobile & Desktop) | `zenbase_flutter` | `sdks/dart/` | 🚧 Prévu | *À venir* |
+| **Node.js & Web (JS / TS)** | `@hacp0012/zenbase-sdk` | `sdks/js-ts/` | ✅ Disponible | [Présentation](sdks/js-ts/README.md) · [Démarrage](sdks/js-ts/docs/getting-started.md) · [Base de données](sdks/js-ts/docs/database.md) · [Auth](sdks/js-ts/docs/auth.md) · [Stockage](sdks/js-ts/docs/storage.md) · [Functions](sdks/js-ts/docs/functions.md) · [Push](sdks/js-ts/docs/push.md) · [Référence API](sdks/js-ts/docs/reference.md) |
+| **Dart / Flutter** (Mobile, Desktop, Web & CLI) | `zenbase_sdk` | `sdks/dart/` | ✅ Disponible | [Présentation](sdks/dart/README.md) · [Démarrage](sdks/dart/docs/getting-started.md) · [Base de données](sdks/dart/docs/database.md) · [Auth](sdks/dart/docs/auth.md) · [Stockage](sdks/dart/docs/storage.md) · [Functions](sdks/dart/docs/functions.md) · [Push](sdks/dart/docs/push.md) · [Référence API](sdks/dart/docs/reference.md) |
 | **Python** (Scripts, IA & Backends) | `zenbase-py` | `sdks/python/` | 🚧 Prévu | *À venir* |
 
 ---

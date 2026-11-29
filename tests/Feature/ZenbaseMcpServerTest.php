@@ -532,8 +532,8 @@ test('mcp resources and prompts return app metadata, schemas, stubs, docs, and g
         ->assertDontSee('whsec_super_secret_never_leak')
         ->assertDontSee('tok_hidden_value');
 
-    expect(ZenbaseAppServer::resourceCatalog())->toHaveCount(8);
-    expect(ZenbaseAppServer::promptCatalog())->toHaveCount(8);
+    expect(ZenbaseAppServer::resourceCatalog())->toHaveCount(10);
+    expect(ZenbaseAppServer::promptCatalog())->toHaveCount(11);
 
     app(TenantManagerService::class)->deleteDatabase($app);
 });
@@ -579,6 +579,7 @@ test('dashboard mcp page renders and updates settings with strict ownership enfo
             'allow_functions' => true,
             'allow_auth_management' => true,
             'allow_storage_write' => true,
+            'allow_realtime_push' => true,
         ])
         ->assertRedirect();
 
@@ -589,6 +590,7 @@ test('dashboard mcp page renders and updates settings with strict ownership enfo
         'allow_functions' => false,
         'allow_auth_management' => false,
         'allow_storage_write' => false,
+        'allow_realtime_push' => false,
     ]);
 
     // Owner switches to read-write with functions enabled
@@ -599,6 +601,7 @@ test('dashboard mcp page renders and updates settings with strict ownership enfo
             'allow_functions' => true,
             'allow_auth_management' => false,
             'allow_storage_write' => true,
+            'allow_realtime_push' => true,
         ])
         ->assertRedirect();
 
@@ -609,6 +612,7 @@ test('dashboard mcp page renders and updates settings with strict ownership enfo
         'allow_functions' => true,
         'allow_auth_management' => false,
         'allow_storage_write' => true,
+        'allow_realtime_push' => true,
     ]);
 
     app(TenantManagerService::class)->deleteDatabase($app);
@@ -623,8 +627,8 @@ test('authenticated users can download client agent skills individually and as a
     $this->get('/dashboard/skills/zenbase-skills.zip')
         ->assertRedirect('/login');
 
-    // Individual skill downloads succeed for all 3 client skills
-    foreach (['zenbase-sdk-integration', 'zenbase-web-functions', 'zenbase-mcp-workflow'] as $slug) {
+    // Individual skill downloads succeed for all 4 client skills
+    foreach (['zenbase-sdk-integration', 'zenbase-web-functions', 'zenbase-mcp-workflow', 'zenbase-realtime-push'] as $slug) {
         $response = $this->actingAs($user)
             ->get("/dashboard/skills/{$slug}/SKILL.md")
             ->assertOk();
@@ -639,7 +643,7 @@ test('authenticated users can download client agent skills individually and as a
         ->get('/dashboard/skills/unknown-skill/SKILL.md')
         ->assertNotFound();
 
-    // ZIP bundle contains all 3 skills in their target directories
+    // ZIP bundle contains all 4 skills in their target directories
     $zipResponse = $this->actingAs($user)
         ->get('/dashboard/skills/zenbase-skills.zip')
         ->assertOk();
@@ -653,5 +657,6 @@ test('authenticated users can download client agent skills individually and as a
     expect($zipContent)->toContain('zenbase-sdk-integration/SKILL.md');
     expect($zipContent)->toContain('zenbase-web-functions/SKILL.md');
     expect($zipContent)->toContain('zenbase-mcp-workflow/SKILL.md');
+    expect($zipContent)->toContain('zenbase-realtime-push/SKILL.md');
     expect($zipContent)->toContain('name: zenbase-sdk-integration');
 });

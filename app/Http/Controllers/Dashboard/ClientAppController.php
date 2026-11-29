@@ -10,7 +10,11 @@ use App\Models\AppFile;
 use App\Models\AppLog;
 use App\Modules\Auth\Models\TenantUser;
 use App\Modules\Database\Engines\NoSqlDatabaseEngine;
+use App\Modules\Database\Rules\CollectionRulesService;
 use App\Modules\Functions\Models\AppFunction;
+use App\Modules\Push\Services\PushService;
+use App\Modules\Realtime\Services\RealtimePublisherService;
+use App\Modules\Realtime\Services\RealtimeTokenService;
 use App\Modules\Storage\Services\StorageManagerService;
 use App\Services\AppLogService;
 use App\Services\TenantManagerService;
@@ -31,6 +35,9 @@ class ClientAppController extends Controller
         public TenantManagerService $tenantManager,
         public NoSqlDatabaseEngine $databaseEngine,
         public StorageManagerService $storageManager,
+        public RealtimeTokenService $realtimeTokenService,
+        public RealtimePublisherService $realtimePublisher,
+        public PushService $pushService,
     ) {}
 
     /**
@@ -54,6 +61,7 @@ class ClientAppController extends Controller
                 'description' => $app->description,
                 'public_key' => $app->public_key,
                 'secret_key' => $app->secret_key,
+                'push_key' => $app->push_key,
                 'api_calls_count' => $app->api_calls_count,
                 'files_count' => $app->files_count,
                 'functions_count' => $app->functions_count,
@@ -190,10 +198,26 @@ class ClientAppController extends Controller
             }
         }
 
+        $sampleTenantUsers = TenantUser::query()
+            ->orderByDesc('created_at')
+            ->limit(25)
+            ->get(['id', 'name', 'email', 'auth_method', 'is_blocked'])
+            ->map(static fn (TenantUser $user): array => [
+                'id' => (string) $user->id,
+                'name' => $user->name,
+                'email' => (string) $user->email,
+                'auth_method' => (string) $user->auth_method,
+                'is_blocked' => (bool) $user->is_blocked,
+            ])
+            ->all();
+
         return Inertia::render('client/apps/database', [
             ...$context,
             'activeCollection' => $activeCollection,
             'records' => $pagination['items'],
+            'databaseSettings' => $app->databaseSettings(),
+            'rulePresets' => CollectionRulesService::presetCatalog(),
+            'sampleTenantUsers' => $sampleTenantUsers,
             'pagination' => [
                 'total' => $pagination['total'],
                 'page' => $pagination['page'],
@@ -206,6 +230,18 @@ class ClientAppController extends Controller
                 'direction' => $direction,
                 'per_page' => $perPage,
             ],
+        ]);
+    }
+
+    /**
+     * Display the dedicated Database Import & Export page for a specific application.
+     */
+    public function databaseImportExport(Request $request, App $app): Response
+    {
+        $this->ensureAppOwnership($request, $app);
+
+        return Inertia::render('client/apps/database-import-export', [
+            ...$this->buildBaseAppContext($app),
         ]);
     }
 
@@ -644,6 +680,56 @@ class ClientAppController extends Controller
     }
 
     /**
+     * Display the Realtime (WebSocket & SSE) configuration and live inspector page for an application.
+     */
+    public function realtime(Request $request, App $app): Response
+    {
+        $this->ensureAppOwnership($request, $app);
+
+        $configured = $this->realtimeTokenService->isConfigured();
+        $stats = $configured ? $this->realtimePublisher->fetchAppStats($app) : null;
+
+        return Inertia::render('client/apps/realtime', [
+            ...$this->buildBaseAppContext($app),
+            'realtimeSettings' => $app->realtimeSettings(),
+            'accountMaxConnections' => $app->ownerMaxConnectionsLimit(),
+            'realtimeServer' => [
+                'configured' => $configured,
+                'online' => $stats !== null,
+                'ws_url' => $this->realtimeTokenService->publicWebSocketUrl(),
+                'sse_url' => $this->realtimeTokenService->publicSseUrl(),
+                'stats' => $stats,
+            ],
+        ]);
+    }
+
+    /**
+     * Display the sovereign Zenbase Push Notifications configuration, devices, and test console page.
+     */
+    public function push(Request $request, App $app): Response
+    {
+        $this->ensureAppOwnership($request, $app);
+
+        $pushKey = $app->ensurePushKey();
+        $baseContext = $this->buildBaseAppContext($app);
+        $overview = $this->pushService->getDashboardOverview();
+        $realtimeConfigured = $this->realtimeTokenService->isConfigured();
+        $realtimeStats = $realtimeConfigured ? $this->realtimePublisher->fetchAppStats($app) : null;
+
+        return Inertia::render('client/apps/push', [
+            ...$baseContext,
+            'pushKey' => $pushKey,
+            'pushSettings' => $app->pushSettings(),
+            'pushOverview' => $overview,
+            'pushServer' => [
+                'configured' => $realtimeConfigured,
+                'online' => $realtimeStats !== null,
+            ],
+            'unifiedPushBaseUrl' => url("/api/v1/push/up/{$app->id}"),
+        ]);
+    }
+
+    /**
      * Display the per-application Rate Limiting settings page.
      */
     public function settingsRateLimits(Request $request, App $app): Response
@@ -693,6 +779,7 @@ class ClientAppController extends Controller
                 'description' => $app->description,
                 'public_key' => $app->public_key,
                 'secret_key' => $app->secret_key,
+                'push_key' => $app->push_key,
                 'api_calls_count' => $app->api_calls_count,
                 'database_size_bytes' => $this->tenantManager->getDatabaseSizeBytes($app),
                 'created_at' => $app->created_at?->toIso8601String(),
@@ -707,6 +794,8 @@ class ClientAppController extends Controller
                 'files' => $files,
                 'functions' => $functions,
                 'mcp_settings' => $app->mcpSettings(),
+                'realtime_settings' => $app->realtimeSettings(),
+                'push_settings' => $app->pushSettings(),
                 'rate_limits' => $app->rateLimitSettings(),
             ],
             'collections' => $collections,
@@ -871,25 +960,48 @@ class ClientAppController extends Controller
         usort($recentRuns, static fn (array $a, array $b): int => strcmp($b['timestamp'], $a['timestamp']));
         $latestRuns = array_reverse(array_slice($recentRuns, 0, 14));
 
-        // 5. NoSQL collections breakdown
-        /** @var array<int, array{name: string, count: int, schema?: array<string, mixed>|null}> $rawCollections */
+        // 5. NoSQL collections breakdown & security rules coverage
+        /** @var array<int, array{name: string, count: int, schema?: array<string, mixed>|null, rules?: array<string, string>|null}> $rawCollections */
         $rawCollections = is_array($context['collections'] ?? null) ? $context['collections'] : [];
         $totalRecords = 0;
+        $protectedCollectionsCount = 0;
         $collectionsBreakdown = [];
 
         foreach ($rawCollections as $col) {
             $count = $col['count'];
             $totalRecords += $count;
+            $hasRules = ! empty($col['rules']);
+            if ($hasRules) {
+                $protectedCollectionsCount++;
+            }
             $collectionsBreakdown[] = [
                 'name' => $col['name'],
                 'count' => $count,
                 'has_schema' => ! empty($col['schema']),
+                'has_rules' => $hasRules,
             ];
         }
 
         usort($collectionsBreakdown, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
 
         $totalUsers = $tenantUsers->count();
+
+        // 6. Realtime, Push & Security summary
+        $realtimeSettings = $app->realtimeSettings();
+        $realtimeConfigured = $this->realtimeTokenService->isConfigured();
+        $realtimeStats = ($realtimeConfigured && $realtimeSettings['enabled'])
+            ? $this->realtimePublisher->fetchAppStats($app)
+            : null;
+
+        $pushSettings = $app->pushSettings();
+        $tenantDb = DB::connection('tenant');
+        $pushDevicesCount = (int) $tenantDb->table('push_devices')->count();
+        $pushTopicsCount = (int) $tenantDb->table('push_topics')->distinct()->count('topic');
+        $pushDeliveredCount = (int) $tenantDb->table('push_messages')->whereIn('status', ['delivered', 'acked'])->count();
+        $pushQueuedCount = (int) $tenantDb->table('push_messages')->where('status', 'queued')->count();
+
+        $mcpSettings = $app->mcpSettings();
+        $databaseSettings = $app->databaseSettings();
 
         return [
             'daily_activity' => array_values($days),
@@ -914,6 +1026,32 @@ class ClientAppController extends Controller
                 'success_rate' => $totalRuns > 0 ? round(($successRuns / $totalRuns) * 100, 1) : 100.0,
                 'avg_duration_ms' => $totalRuns > 0 ? round($totalDurationMs / $totalRuns, 1) : 0.0,
                 'recent_runs' => $latestRuns,
+            ],
+            'realtime_summary' => [
+                'enabled' => $realtimeSettings['enabled'],
+                'server_configured' => $realtimeConfigured,
+                'server_online' => $realtimeStats !== null,
+                'active_connections' => $realtimeStats !== null ? $realtimeStats['total_connections'] : 0,
+                'max_connections' => $realtimeSettings['max_connections'],
+                'account_max_connections' => $app->ownerMaxConnectionsLimit(),
+                'allow_db_events' => $realtimeSettings['allow_db_events'],
+                'allow_presence' => $realtimeSettings['allow_presence'],
+                'allow_broadcast' => $realtimeSettings['allow_broadcast'],
+            ],
+            'push_summary' => [
+                'enabled' => $pushSettings['enabled'],
+                'devices_count' => $pushDevicesCount,
+                'topics_count' => $pushTopicsCount,
+                'delivered_count' => $pushDeliveredCount,
+                'queued_count' => $pushQueuedCount,
+                'has_vapid_keys' => $pushSettings['vapid_public_key'] !== null,
+            ],
+            'security_summary' => [
+                'default_rules_policy' => $databaseSettings['default_rules_policy'],
+                'protected_collections_count' => $protectedCollectionsCount,
+                'total_collections_count' => count($rawCollections),
+                'mcp_enabled' => $mcpSettings['enabled'],
+                'mcp_read_only' => $mcpSettings['read_only'],
             ],
         ];
     }

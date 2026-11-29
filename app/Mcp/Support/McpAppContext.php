@@ -53,7 +53,8 @@ class McpAppContext
      *     read_only: bool,
      *     allow_functions: bool,
      *     allow_auth_management: bool,
-     *     allow_storage_write: bool
+     *     allow_storage_write: bool,
+     *     allow_realtime_push: bool
      * }
      */
     public function settings(): array
@@ -109,5 +110,15 @@ class McpAppContext
         $settings = $this->settings();
 
         return $this->hasApp() && ! $settings['read_only'] && $settings['allow_storage_write'];
+    }
+
+    /**
+     * Determine whether Realtime broadcast and Push send tools are enabled for the current app.
+     */
+    public function canManageRealtimePush(): bool
+    {
+        $settings = $this->settings();
+
+        return $this->hasApp() && ! $settings['read_only'] && $settings['allow_realtime_push'];
     }
 }

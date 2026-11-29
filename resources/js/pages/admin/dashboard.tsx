@@ -3,12 +3,16 @@ import {
     Activity,
     ArrowRight,
     BarChart3,
+    Bell,
     Cpu,
     HardDrive,
     Layers,
+    Radio,
     ScrollText,
     ShieldAlert,
+    ShieldCheck,
     SlidersHorizontal,
+    Smartphone,
     Users,
 } from 'lucide-react';
 import {
@@ -32,6 +36,10 @@ type AdminStats = {
     suspended_users: number;
     total_apps: number;
     mcp_enabled_apps: number;
+    realtime_enabled_apps?: number;
+    push_enabled_apps?: number;
+    strict_rules_apps?: number;
+    default_max_connections_per_app?: number;
     total_api_calls: number;
     total_files: number;
     total_functions: number;
@@ -70,6 +78,8 @@ type SystemHealth = {
     php_version: string;
     laravel_version: string;
     sqlite_version: string;
+    realtime_server_configured?: boolean;
+    realtime_server_online?: boolean;
     recent_logs: Array<{
         app_name: string;
         function_name: string;
@@ -228,6 +238,88 @@ export default function AdminDashboard({
                                 {stats.global_max_storage_mb !== null
                                     ? `Plafond : ${stats.global_max_storage_mb} Mo (${globalStoragePct}%)`
                                     : `SQLite : ${formatBytes(stats.databases_storage_bytes)} · Fichiers : ${formatBytes(stats.files_storage_bytes)}`}
+                            </p>
+                        </CardContent>
+                    </Card>
+                </div>
+
+                {/* Modules Adoption & VPS Guardrails Strip */}
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
+                                Realtime Actif
+                            </CardTitle>
+                            <Radio className="size-4 text-emerald-500" />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-xl font-bold">
+                                {stats.realtime_enabled_apps ?? 0}{' '}
+                                <span className="text-xs font-normal text-muted-foreground">
+                                    / {stats.total_apps} app(s)
+                                </span>
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                WebSocket &amp; SSE temps réel activés
+                            </p>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
+                                Zenbase Push Actif
+                            </CardTitle>
+                            <Bell className="size-4 text-blue-500" />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-xl font-bold">
+                                {stats.push_enabled_apps ?? 0}{' '}
+                                <span className="text-xs font-normal text-muted-foreground">
+                                    / {stats.total_apps} app(s)
+                                </span>
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Notifications souveraines VAPID / WS / UP
+                            </p>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
+                                Règles DB Strictes
+                            </CardTitle>
+                            <ShieldCheck className="size-4 text-emerald-500" />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-xl font-bold">
+                                {stats.strict_rules_apps ?? 0}{' '}
+                                <span className="text-xs font-normal text-muted-foreground">
+                                    / {stats.total_apps} app(s)
+                                </span>
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Politique par défaut « Fermé (Prod) »
+                            </p>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
+                                Limite Connexions VPS
+                            </CardTitle>
+                            <Smartphone className="size-4 text-purple-500" />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="font-mono text-xl font-bold">
+                                {(
+                                    stats.default_max_connections_per_app ?? 100
+                                ).toLocaleString('fr-FR')}
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Défaut appareils simultanés / app
                             </p>
                         </CardContent>
                     </Card>
@@ -412,6 +504,29 @@ export default function AdminDashboard({
                                 <span className="font-mono font-medium">
                                     {systemHealth.sqlite_version}
                                 </span>
+                            </div>
+                            <div className="flex items-center justify-between py-1">
+                                <span className="text-muted-foreground">
+                                    Serveur Realtime &amp; Push
+                                </span>
+                                <Badge
+                                    variant={
+                                        systemHealth.realtime_server_online
+                                            ? 'default'
+                                            : 'secondary'
+                                    }
+                                    className={
+                                        systemHealth.realtime_server_online
+                                            ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                                            : ''
+                                    }
+                                >
+                                    {systemHealth.realtime_server_online
+                                        ? 'En ligne'
+                                        : systemHealth.realtime_server_configured
+                                          ? 'Hors ligne'
+                                          : 'Non configuré'}
+                                </Badge>
                             </div>
                         </CardContent>
                     </Card>

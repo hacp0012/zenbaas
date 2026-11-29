@@ -13,12 +13,14 @@ import {
     Plus,
     Search,
     Settings2,
+    ShieldAlert,
     ShieldCheck,
     SlidersHorizontal,
     Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
+import { CollectionRulesDialog } from '@/components/collection-rules-dialog';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
 import { MonacoCodeEditor } from '@/components/monaco-code-editor';
 import { PrismCodeBlock } from '@/components/prism-code-block';
@@ -40,6 +42,8 @@ import { dashboard } from '@/routes';
 import type {
     ZenbaseApp,
     ZenbaseCollectionInfo,
+    ZenbaseDatabaseSettings,
+    ZenbaseRulePreset,
     ZenbaseSchemaField,
     ZenbaseSchemaFieldType,
 } from '@/types';
@@ -327,6 +331,9 @@ export default function ClientAppDatabase({
     records,
     pagination,
     dbFilters,
+    databaseSettings = { default_rules_policy: 'open' },
+    rulePresets = [],
+    sampleTenantUsers = [],
 }: {
     app: ZenbaseApp;
     collections: ZenbaseCollectionInfo[];
@@ -334,6 +341,15 @@ export default function ClientAppDatabase({
     records: Array<Record<string, unknown>>;
     pagination: DbPagination;
     dbFilters: DbFilters;
+    databaseSettings?: ZenbaseDatabaseSettings;
+    rulePresets?: ZenbaseRulePreset[];
+    sampleTenantUsers?: Array<{
+        id: string;
+        name: string | null;
+        email: string;
+        auth_method: string;
+        is_blocked: boolean;
+    }>;
 }) {
     const { errors } = usePage<{ errors?: Record<string, string> }>().props;
 
@@ -342,7 +358,19 @@ export default function ClientAppDatabase({
         [collections, activeCollection],
     );
     const activeSchema = currentCollectionInfo?.schema ?? null;
+    const activeRules = currentCollectionInfo?.rules ?? null;
     const schemaFields = activeSchema?.fields ?? null;
+
+    // Security rules modal state
+    const [rulesModalOpen, setRulesModalOpen] = useState(false);
+
+    function handleToggleDefaultPolicy(policy: 'open' | 'deny') {
+        router.put(
+            `/dashboard/apps/${app.id}/database/policy`,
+            { default_rules_policy: policy },
+            { preserveScroll: true },
+        );
+    }
 
     // Collection creation state
     const [newCollectionModalOpen, setNewCollectionModalOpen] = useState(false);
@@ -710,19 +738,68 @@ export default function ClientAppDatabase({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        {activeCollection && (
-                            <Button
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1 rounded-lg border bg-muted/30 p-0.5 text-[11px]">
+                            <button
                                 type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={openSchemaModal}
+                                onClick={() =>
+                                    handleToggleDefaultPolicy('open')
+                                }
+                                className={`rounded-md px-2 py-1 font-medium transition ${
+                                    databaseSettings.default_rules_policy ===
+                                    'open'
+                                        ? 'bg-background text-foreground shadow-xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                                title="Les collections sans règles restent accessibles avec zb_pub_ (mode Dev)"
                             >
-                                <SlidersHorizontal className="mr-1.5 size-3.5 text-emerald-600" />
-                                {activeSchema
-                                    ? `Schéma actif (${activeSchema.fields.length} champs)`
-                                    : 'Définir un Schéma'}
-                            </Button>
+                                Défaut : Ouvert
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    handleToggleDefaultPolicy('deny')
+                                }
+                                className={`rounded-md px-2 py-1 font-medium transition ${
+                                    databaseSettings.default_rules_policy ===
+                                    'deny'
+                                        ? 'bg-emerald-600 text-white shadow-xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                                title="Bloque toute collection sans règles sur zb_pub_ (recommandé en Production)"
+                            >
+                                Défaut : Fermé (Prod)
+                            </button>
+                        </div>
+                        {activeCollection && (
+                            <>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setRulesModalOpen(true)}
+                                >
+                                    {activeRules ? (
+                                        <ShieldCheck className="mr-1.5 size-3.5 text-emerald-600" />
+                                    ) : (
+                                        <ShieldAlert className="mr-1.5 size-3.5 text-amber-500" />
+                                    )}
+                                    {activeRules
+                                        ? 'Règles actives'
+                                        : 'Règles de sécurité'}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={openSchemaModal}
+                                >
+                                    <SlidersHorizontal className="mr-1.5 size-3.5 text-emerald-600" />
+                                    {activeSchema
+                                        ? `Schéma actif (${activeSchema.fields.length} champs)`
+                                        : 'Définir un Schéma'}
+                                </Button>
+                            </>
                         )}
                         <Button
                             type="button"
@@ -812,6 +889,22 @@ export default function ClientAppDatabase({
                                                             Libre
                                                         </Badge>
                                                     )}
+                                                    {col.rules ? (
+                                                        <span
+                                                            title={`Règles actives (${col.rules.preset})`}
+                                                            className="inline-flex items-center text-emerald-600 dark:text-emerald-400"
+                                                        >
+                                                            <ShieldCheck className="size-3" />
+                                                        </span>
+                                                    ) : databaseSettings.default_rules_policy ===
+                                                      'open' ? (
+                                                        <span
+                                                            title="Aucune règle (accès ouvert sur zb_pub_)"
+                                                            className="inline-flex items-center text-amber-500"
+                                                        >
+                                                            <ShieldAlert className="size-3" />
+                                                        </span>
+                                                    ) : null}
                                                 </div>
                                                 <span className="mt-0.5 text-[10px] text-muted-foreground">
                                                     {col.count.toLocaleString()}{' '}
@@ -1574,8 +1667,8 @@ export default function ClientAppDatabase({
                 open={newCollectionModalOpen}
                 onOpenChange={setNewCollectionModalOpen}
             >
-                <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
+                <DialogContent className="flex max-h-[88vh] w-[95vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
+                    <DialogHeader className="shrink-0 border-b px-6 py-4">
                         <DialogTitle>Créer une Nouvelle Collection</DialogTitle>
                         <DialogDescription>
                             Vous pourrez ensuite y insérer des documents
@@ -1585,24 +1678,26 @@ export default function ClientAppDatabase({
                     </DialogHeader>
                     <form
                         onSubmit={handleCreateCollection}
-                        className="space-y-4"
+                        className="flex min-h-0 flex-1 flex-col"
                     >
-                        <div className="space-y-1.5">
-                            <Label htmlFor="col-name">
-                                Nom de la collection
-                            </Label>
-                            <Input
-                                id="col-name"
-                                value={newCollectionName}
-                                onChange={(e) =>
-                                    setNewCollectionName(e.target.value)
-                                }
-                                placeholder="Ex: products, users_profiles, invoices..."
-                                className="font-mono"
-                                required
-                            />
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="col-name">
+                                    Nom de la collection
+                                </Label>
+                                <Input
+                                    id="col-name"
+                                    value={newCollectionName}
+                                    onChange={(e) =>
+                                        setNewCollectionName(e.target.value)
+                                    }
+                                    placeholder="Ex: products, users_profiles, invoices..."
+                                    className="font-mono"
+                                    required
+                                />
+                            </div>
                         </div>
-                        <DialogFooter>
+                        <DialogFooter className="shrink-0 border-t bg-background px-6 py-3.5">
                             <Button
                                 type="button"
                                 variant="outline"
@@ -1618,8 +1713,8 @@ export default function ClientAppDatabase({
 
             {/* Modal : Configurer le Schéma de la Collection */}
             <Dialog open={schemaModalOpen} onOpenChange={setSchemaModalOpen}>
-                <DialogContent className="sm:max-w-2xl">
-                    <DialogHeader>
+                <DialogContent className="flex max-h-[88vh] w-[95vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
+                    <DialogHeader className="shrink-0 border-b px-6 py-4">
                         <DialogTitle>
                             Schéma de la Collection « {activeCollection} »
                         </DialogTitle>
@@ -1630,57 +1725,61 @@ export default function ClientAppDatabase({
                             l&apos;éditeur de code JSON Monaco.
                         </DialogDescription>
                     </DialogHeader>
-                    <form onSubmit={handleSaveSchema} className="space-y-4">
-                        <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
-                            <div>
-                                <div className="text-xs font-semibold">
-                                    Mode Schéma Strict
+                    <form
+                        onSubmit={handleSaveSchema}
+                        className="flex min-h-0 flex-1 flex-col"
+                    >
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+                            <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
+                                <div>
+                                    <div className="text-xs font-semibold">
+                                        Mode Schéma Strict
+                                    </div>
+                                    <div className="text-[11px] text-muted-foreground">
+                                        Si activé, tout champ non déclaré dans
+                                        la liste ci-dessous sera rejeté lors de
+                                        l&apos;insertion ou de la mise à jour.
+                                    </div>
                                 </div>
-                                <div className="text-[11px] text-muted-foreground">
-                                    Si activé, tout champ non déclaré dans la
-                                    liste ci-dessous sera rejeté lors de
-                                    l&apos;insertion ou de la mise à jour.
-                                </div>
-                            </div>
-                            <input
-                                type="checkbox"
-                                checked={schemaStrict}
-                                onChange={(e) =>
-                                    setSchemaStrict(e.target.checked)
-                                }
-                                className="size-4 rounded"
-                            />
-                        </div>
-
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between">
-                                <Label className="text-xs font-semibold">
-                                    Champs déclarés (
-                                    {editableSchemaFields.length})
-                                </Label>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 text-xs"
-                                    onClick={() =>
-                                        setEditableSchemaFields([
-                                            ...editableSchemaFields,
-                                            {
-                                                name: `champ_${editableSchemaFields.length + 1}`,
-                                                type: 'string',
-                                                required: false,
-                                                description: '',
-                                            },
-                                        ])
+                                <input
+                                    type="checkbox"
+                                    checked={schemaStrict}
+                                    onChange={(e) =>
+                                        setSchemaStrict(e.target.checked)
                                     }
-                                >
-                                    <Plus className="mr-1 size-3.5" />
-                                    Ajouter un champ au schéma
-                                </Button>
+                                    className="size-4 rounded"
+                                />
                             </div>
 
-                            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-xs font-semibold">
+                                        Champs déclarés (
+                                        {editableSchemaFields.length})
+                                    </Label>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 text-xs"
+                                        onClick={() =>
+                                            setEditableSchemaFields([
+                                                ...editableSchemaFields,
+                                                {
+                                                    name: `champ_${editableSchemaFields.length + 1}`,
+                                                    type: 'string',
+                                                    required: false,
+                                                    description: '',
+                                                },
+                                            ])
+                                        }
+                                    >
+                                        <Plus className="mr-1 size-3.5" />
+                                        Ajouter un champ au schéma
+                                    </Button>
+                                </div>
+
+                                <div className="space-y-2">
                                 {editableSchemaFields.map((field, index) => (
                                     <div
                                         key={index}
@@ -1805,10 +1904,11 @@ export default function ClientAppDatabase({
                                         </div>
                                     </div>
                                 ))}
+                                </div>
                             </div>
                         </div>
 
-                        <DialogFooter className="flex flex-wrap justify-between gap-2 sm:justify-between">
+                        <DialogFooter className="shrink-0 flex-wrap justify-between gap-2 border-t bg-background px-6 py-3.5 sm:justify-between">
                             {activeSchema ? (
                                 <Button
                                     type="button"
@@ -1838,6 +1938,20 @@ export default function ClientAppDatabase({
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {activeCollection && (
+                <CollectionRulesDialog
+                    open={rulesModalOpen}
+                    onOpenChange={setRulesModalOpen}
+                    appId={app.id}
+                    collectionName={activeCollection}
+                    activeRules={activeRules}
+                    databaseSettings={databaseSettings}
+                    rulePresets={rulePresets}
+                    sampleTenantUsers={sampleTenantUsers}
+                    serverError={errors?.rules}
+                />
+            )}
 
             <ConfirmActionDialog
                 open={collectionToDelete !== null}

@@ -6,7 +6,9 @@ import {
     Database,
     Globe,
     HardDrive,
+    Inbox,
     Layers,
+    MessageSquare,
     ScrollText,
     Settings,
     ShieldAlert,
@@ -55,8 +57,12 @@ type AdminGroup = {
 };
 
 export function AppSidebar() {
-    const page = usePage<{ auth: Auth }>();
+    const page = usePage<{
+        auth: Auth;
+        support?: { email: string | null; unread_count: number };
+    }>();
     const isAdmin = Boolean(page.props.auth?.user?.is_admin);
+    const unreadSupportCount = Number(page.props.support?.unread_count ?? 0);
     const currentUrl = page.url;
 
     const isSettingsActive = currentUrl.startsWith('/admin/settings');
@@ -95,12 +101,24 @@ export function AppSidebar() {
                   href: '/admin/users',
                   icon: Users,
               },
+              {
+                  title: 'Messagerie Support',
+                  href: '/admin/support',
+                  icon: Inbox,
+                  badge: unreadSupportCount > 0 ? unreadSupportCount : null,
+              },
           ]
         : [
               {
                   title: 'Mes Applications',
                   href: dashboard(),
                   icon: Database,
+              },
+              {
+                  title: 'Support & Messages',
+                  href: '/dashboard/support',
+                  icon: MessageSquare,
+                  badge: unreadSupportCount > 0 ? unreadSupportCount : null,
               },
           ];
 

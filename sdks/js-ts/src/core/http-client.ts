@@ -3,7 +3,8 @@ import type { ZenbaseConfig, ZenbaseResponse } from '../types/index.js';
 export class HttpClient {
     private readonly baseUrl: string;
     private readonly originUrl: string;
-    private readonly apiKey: string;
+    private readonly apiKey: string | null;
+    private readonly pushKey: string | null;
     private readonly customHeaders: Record<string, string>;
     private readonly fetchImpl: typeof fetch;
     private readonly timeoutMs?: number;
@@ -13,8 +14,8 @@ export class HttpClient {
         if (!config.endpoint) {
             throw new Error('[Zenbase SDK] `endpoint` est requis lors de l\'initialisation.');
         }
-        if (!config.apiKey) {
-            throw new Error('[Zenbase SDK] `apiKey` est requis lors de l\'initialisation.');
+        if (!config.apiKey && !config.pushKey) {
+            throw new Error('[Zenbase SDK] `apiKey` ou `pushKey` est requis lors de l\'initialisation.');
         }
 
         const trimmedEndpoint = config.endpoint.replace(/\/+$/, '');
@@ -23,7 +24,8 @@ export class HttpClient {
             : `${trimmedEndpoint}/api/v1`;
         this.originUrl = this.baseUrl.replace(/\/api\/v1$/, '');
 
-        this.apiKey = config.apiKey;
+        this.apiKey = config.apiKey ?? null;
+        this.pushKey = config.pushKey ?? null;
         this.customHeaders = { ...(config.headers ?? {}) };
         this.fetchImpl = config.fetch ?? globalThis.fetch.bind(globalThis);
         this.timeoutMs = config.timeoutMs;
@@ -77,11 +79,20 @@ export class HttpClient {
     public buildHeaders(extraHeaders: Record<string, string> = {}, isMultipart = false): Record<string, string> {
         const headers: Record<string, string> = {
             Accept: 'application/json',
-            'X-Zenbase-Api-Key': this.apiKey,
-            Authorization: this.userToken ? `Bearer ${this.userToken}` : `Bearer ${this.apiKey}`,
             ...this.customHeaders,
             ...extraHeaders,
         };
+
+        if (this.apiKey) {
+            headers['X-Zenbase-Api-Key'] = this.apiKey;
+            headers.Authorization = this.userToken ? `Bearer ${this.userToken}` : `Bearer ${this.apiKey}`;
+        } else if (this.pushKey) {
+            headers.Authorization = `Bearer ${this.pushKey}`;
+        }
+
+        if (this.pushKey) {
+            headers['X-Zenbase-Push-Key'] = this.pushKey;
+        }
 
         if (this.userToken) {
             headers['X-Zenbase-User-Token'] = this.userToken;

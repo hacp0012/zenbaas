@@ -1,8 +1,10 @@
 import { Link } from '@inertiajs/react';
+import { Badge } from '@/components/ui/badge';
 import {
     SidebarGroup,
     SidebarGroupLabel,
     SidebarMenu,
+    SidebarMenuBadge,
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
@@ -28,6 +30,16 @@ export function NavMain({ items }: { items: NavItem[] }) {
                                 <span>{item.title}</span>
                             </Link>
                         </SidebarMenuButton>
+                        {item.badge !== undefined && item.badge !== null && (
+                            <SidebarMenuBadge>
+                                <Badge
+                                    variant="secondary"
+                                    className="h-5 bg-emerald-500/15 px-1.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-300"
+                                >
+                                    {item.badge}
+                                </Badge>
+                            </SidebarMenuBadge>
+                        )}
                     </SidebarMenuItem>
                 ))}
             </SidebarMenu>

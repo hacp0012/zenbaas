@@ -6,7 +6,9 @@ import 'prismjs/components/prism-json';
 import 'prismjs/components/prism-typescript';
 import 'prismjs/components/prism-javascript';
 import 'prismjs/components/prism-bash';
+import 'prismjs/components/prism-dart';
 import 'prismjs/components/prism-markdown';
+import 'prismjs/components/prism-yaml';
 import { useMemo, useState } from 'react';
 
 export type PrismCodeBlockProps = {
@@ -16,8 +18,10 @@ export type PrismCodeBlockProps = {
         | 'json'
         | 'typescript'
         | 'javascript'
+        | 'dart'
         | 'bash'
-        | 'markdown';
+        | 'markdown'
+        | 'yaml';
     title?: string;
     showCopy?: boolean;
     maxHeight?: string;

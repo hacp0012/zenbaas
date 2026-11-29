@@ -2,6 +2,9 @@
 
 namespace App\Modules\Database\Engines;
 
+use App\Modules\Realtime\Services\RealtimePublisherService;
+use App\Services\TenantManagerService;
+use Closure;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +13,11 @@ use InvalidArgumentException;
 
 class NoSqlDatabaseEngine
 {
+    public function __construct(
+        private ?TenantManagerService $tenantManager = null,
+        private ?RealtimePublisherService $realtimePublisher = null,
+    ) {}
+
     /**
      * Supported field types for optional collection schemas.
      *
@@ -100,9 +108,9 @@ class NoSqlDatabaseEngine
     }
 
     /**
-     * Return all collections with their document counts and optional schema for the active tenant connection.
+     * Return all collections with their document counts, optional schema, and optional security rules for the active tenant connection.
      *
-     * @return array<int, array{name: string, count: int, schema: array<string, mixed>|null, created_at: string|null}>
+     * @return array<int, array{name: string, count: int, schema: array<string, mixed>|null, rules: array<string, string>|null, created_at: string|null}>
      */
     public function listCollections(): array
     {
@@ -127,6 +135,7 @@ class NoSqlDatabaseEngine
         return $allNames->map(function (string $name) use ($registered, $counts): array {
             $row = $registered->get($name);
             $schema = null;
+            $rules = null;
 
             if ($row && isset($row->schema) && is_string($row->schema) && $row->schema !== '') {
                 $decoded = json_decode($row->schema, true);
@@ -135,10 +144,18 @@ class NoSqlDatabaseEngine
                 }
             }
 
+            if ($row && isset($row->rules) && is_string($row->rules) && $row->rules !== '') {
+                $decodedRules = json_decode($row->rules, true);
+                if (is_array($decodedRules) && $decodedRules !== []) {
+                    $rules = $decodedRules;
+                }
+            }
+
             return [
                 'name' => $name,
                 'count' => (int) ($counts->get($name, 0)),
                 'schema' => $schema,
+                'rules' => $rules,
                 'created_at' => $row->created_at ?? null,
             ];
         })->all();
@@ -239,6 +256,76 @@ class NoSqlDatabaseEngine
     }
 
     /**
+     * Retrieve the security rules defined on a collection, or null if none are configured.
+     *
+     * @return array{preset: string, list: string, get: string, create: string, update: string, delete: string}|null
+     */
+    public function getCollectionRules(string $name): ?array
+    {
+        $cleanName = $this->sanitizeIdentifier($name);
+        $row = $this->connection()
+            ->table('collections')
+            ->where('name', $cleanName)
+            ->first();
+
+        if (! $row || ! isset($row->rules) || ! is_string($row->rules) || $row->rules === '') {
+            return null;
+        }
+
+        $decoded = json_decode($row->rules, true);
+
+        if (! is_array($decoded) || $decoded === []) {
+            return null;
+        }
+
+        return [
+            'preset' => is_string($decoded['preset'] ?? null) ? $decoded['preset'] : 'custom',
+            'list' => is_string($decoded['list'] ?? null) ? $decoded['list'] : 'false',
+            'get' => is_string($decoded['get'] ?? null) ? $decoded['get'] : 'false',
+            'create' => is_string($decoded['create'] ?? null) ? $decoded['create'] : 'false',
+            'update' => is_string($decoded['update'] ?? null) ? $decoded['update'] : 'false',
+            'delete' => is_string($decoded['delete'] ?? null) ? $decoded['delete'] : 'false',
+        ];
+    }
+
+    /**
+     * Store or remove (when null) the security rules of a collection.
+     *
+     * @param  array{preset: string, list: string, get: string, create: string, update: string, delete: string}|null  $normalizedRules
+     * @return array{preset: string, list: string, get: string, create: string, update: string, delete: string}|null
+     */
+    public function updateCollectionRules(string $name, ?array $normalizedRules): ?array
+    {
+        $cleanName = $this->sanitizeIdentifier($name);
+        $db = $this->connection();
+        $now = now()->toIso8601String();
+        $encoded = $normalizedRules !== null
+            ? json_encode($normalizedRules, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
+            : null;
+
+        $exists = $db->table('collections')->where('name', $cleanName)->exists();
+
+        if (! $exists) {
+            $db->table('collections')->insert([
+                'name' => $cleanName,
+                'schema' => null,
+                'rules' => $encoded,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        } else {
+            $db->table('collections')
+                ->where('name', $cleanName)
+                ->update([
+                    'rules' => $encoded,
+                    'updated_at' => $now,
+                ]);
+        }
+
+        return $normalizedRules;
+    }
+
+    /**
      * Delete a collection and all of its records.
      */
     public function deleteCollection(string $name): int
@@ -248,6 +335,8 @@ class NoSqlDatabaseEngine
 
         $deletedRecords = $db->table('records')->where('collection', $cleanName)->delete();
         $db->table('collections')->where('name', $cleanName)->delete();
+
+        $this->emitRealtimeDbEvent('collection.deleted', $cleanName);
 
         return $deletedRecords;
     }
@@ -276,13 +365,17 @@ class NoSqlDatabaseEngine
             'updated_at' => $now,
         ]);
 
-        return $this->formatRecord((object) [
+        $record = $this->formatRecord((object) [
             'id' => $id,
             'collection' => $cleanCollection,
             'data' => json_encode($validatedData, JSON_UNESCAPED_UNICODE),
             'created_at' => $now,
             'updated_at' => $now,
         ]);
+
+        $this->emitRealtimeDbEvent('record.created', $cleanCollection, $record, $id);
+
+        return $record;
     }
 
     /**
@@ -334,7 +427,13 @@ class NoSqlDatabaseEngine
                 'updated_at' => $now,
             ]);
 
-        return $this->find($cleanCollection, $id);
+        $updatedRecord = $this->find($cleanCollection, $id);
+
+        if ($updatedRecord !== null) {
+            $this->emitRealtimeDbEvent('record.updated', $cleanCollection, $updatedRecord, $id);
+        }
+
+        return $updatedRecord;
     }
 
     /**
@@ -350,12 +449,19 @@ class NoSqlDatabaseEngine
             ->where('id', $id)
             ->delete();
 
-        return $deleted > 0;
+        if ($deleted > 0) {
+            $this->emitRealtimeDbEvent('record.deleted', $cleanCollection, null, $id);
+
+            return true;
+        }
+
+        return false;
     }
 
     /**
-     * Paginate documents inside a collection with optional search and ordering (capable of handling hundreds/thousands of records).
+     * Paginate documents inside a collection with optional search, ordering, and security rule SQL constraint.
      *
+     * @param  (Closure(Builder): void)|null  $ruleConstraint
      * @return array{items: array<int, array<string, mixed>>, total: int, page: int, per_page: int, last_page: int}
      */
     public function paginate(
@@ -365,6 +471,7 @@ class NoSqlDatabaseEngine
         ?string $search = null,
         ?string $orderBy = 'created_at',
         string $direction = 'desc',
+        ?Closure $ruleConstraint = null,
     ): array {
         $cleanCollection = $this->sanitizeIdentifier($collection);
         $safePage = max(1, $page);
@@ -373,6 +480,10 @@ class NoSqlDatabaseEngine
         $query = $this->connection()
             ->table('records')
             ->where('collection', $cleanCollection);
+
+        if ($ruleConstraint !== null) {
+            $query->where($ruleConstraint);
+        }
 
         if ($search !== null && trim($search) !== '') {
             $term = '%'.trim($search).'%';
@@ -419,6 +530,7 @@ class NoSqlDatabaseEngine
      * Execute a filtered query on a collection using SQLite JSON1 `json_extract`.
      *
      * @param  array<int, array{field?: string, operator?: string, value?: mixed}>  $filters
+     * @param  (Closure(Builder): void)|null  $ruleConstraint
      * @return array<int, array<string, mixed>>
      */
     public function query(
@@ -428,12 +540,17 @@ class NoSqlDatabaseEngine
         string $direction = 'asc',
         ?int $limit = null,
         ?int $offset = null,
+        ?Closure $ruleConstraint = null,
     ): array {
         $cleanCollection = $this->sanitizeIdentifier($collection);
 
         $query = $this->connection()
             ->table('records')
             ->where('collection', $cleanCollection);
+
+        if ($ruleConstraint !== null) {
+            $query->where($ruleConstraint);
+        }
 
         foreach ($filters as $filter) {
             if (! is_array($filter) || empty($filter['field'])) {
@@ -478,14 +595,19 @@ class NoSqlDatabaseEngine
      * Count documents matching optional SQLite JSON1 filters in a collection.
      *
      * @param  array<int, array{field?: string, operator?: string, value?: mixed}>  $filters
+     * @param  (Closure(Builder): void)|null  $ruleConstraint
      */
-    public function count(string $collection, array $filters = []): int
+    public function count(string $collection, array $filters = [], ?Closure $ruleConstraint = null): int
     {
         $cleanCollection = $this->sanitizeIdentifier($collection);
 
         $query = $this->connection()
             ->table('records')
             ->where('collection', $cleanCollection);
+
+        if ($ruleConstraint !== null) {
+            $query->where($ruleConstraint);
+        }
 
         foreach ($filters as $filter) {
             if (! is_array($filter) || empty($filter['field'])) {
@@ -796,6 +918,28 @@ class NoSqlDatabaseEngine
         }
 
         return $clean;
+    }
+
+    /**
+     * Emit a Realtime database mutation event for the currently connected tenant app.
+     *
+     * @param  array<string, mixed>|null  $record
+     */
+    private function emitRealtimeDbEvent(
+        string $event,
+        string $collection,
+        ?array $record = null,
+        ?string $recordId = null,
+    ): void {
+        $tenantManager = $this->tenantManager ?? app(TenantManagerService::class);
+        $currentApp = $tenantManager->currentApp();
+
+        if ($currentApp === null) {
+            return;
+        }
+
+        $publisher = $this->realtimePublisher ?? app(RealtimePublisherService::class);
+        $publisher->publishDbEvent($currentApp, $event, $collection, $record, $recordId);
     }
 
     /**

@@ -7,6 +7,8 @@ use App\Models\AppLog;
 use App\Modules\Auth\Models\TenantUser;
 use App\Modules\Database\Engines\NoSqlDatabaseEngine;
 use App\Modules\Functions\Models\AppFunction;
+use App\Modules\Push\Services\PushService;
+use App\Modules\Realtime\Services\RealtimePublisherService;
 use App\Modules\Storage\Services\StorageManagerService;
 use App\Services\AppLogService;
 use App\Services\TenantManagerService;
@@ -73,6 +75,8 @@ class FunctionRunnerService
         public NoSqlDatabaseEngine $databaseEngine,
         public StorageManagerService $storageManager,
         public AppLogService $appLogService,
+        public ?RealtimePublisherService $realtimePublisher = null,
+        public ?PushService $pushService = null,
     ) {}
 
     /**
@@ -163,6 +167,8 @@ class FunctionRunnerService
                 $this->storageManager,
                 array_merge($globalEnv, $functionEnv),
                 $tenantUser,
+                $this->realtimePublisher,
+                $this->pushService,
             );
 
             $event = [

@@ -184,11 +184,13 @@
 }
 
 .zenbase-prism-monokai .token.string,
+.zenbase-prism-monokai .token.string-literal,
 .zenbase-prism-monokai .token.char,
 .zenbase-prism-monokai .token.attr-value,
 .zenbase-prism-monokai .token.regex,
 .zenbase-prism-monokai .token.inserted,
 .zenbase-markdown pre .token.string,
+.zenbase-markdown pre .token.string-literal,
 .zenbase-markdown pre .token.attr-value {
     color: #9e7700;
 }
@@ -255,11 +257,13 @@
 }
 
 .dark .zenbase-prism-monokai .token.string,
+.dark .zenbase-prism-monokai .token.string-literal,
 .dark .zenbase-prism-monokai .token.char,
 .dark .zenbase-prism-monokai .token.attr-value,
 .dark .zenbase-prism-monokai .token.regex,
 .dark .zenbase-prism-monokai .token.inserted,
 .dark .zenbase-markdown pre .token.string,
+.dark .zenbase-markdown pre .token.string-literal,
 .dark .zenbase-markdown pre .token.attr-value {
     color: #e6db74;
 }

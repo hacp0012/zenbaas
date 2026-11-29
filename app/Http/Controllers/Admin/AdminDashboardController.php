@@ -8,14 +8,20 @@ use App\Models\AppFile;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Modules\Functions\Models\AppFunction;
+use App\Modules\Realtime\Services\RealtimePublisherService;
 use App\Services\TenantManagerService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class AdminDashboardController extends Controller
 {
-    public function __construct(public TenantManagerService $tenantManager) {}
+    public function __construct(
+        public TenantManagerService $tenantManager,
+        public RealtimePublisherService $realtimePublisher,
+    ) {}
 
     /**
      * Display the Super-Admin global dashboard with summary KPIs, charts, and system monitoring.
@@ -30,11 +36,34 @@ class AdminDashboardController extends Controller
 
         $totalDbBytes = 0;
         $mcpEnabledCount = 0;
+        $realtimeEnabledCount = 0;
+        $pushEnabledCount = 0;
+        $strictRulesAppsCount = 0;
 
         foreach ($apps as $app) {
             $totalDbBytes += $this->tenantManager->getDatabaseSizeBytes($app);
             if ($app->mcpSettings()['enabled']) {
                 $mcpEnabledCount++;
+            }
+            if ($app->realtimeSettings()['enabled']) {
+                $realtimeEnabledCount++;
+            }
+            if ($app->pushSettings()['enabled']) {
+                $pushEnabledCount++;
+            }
+            if ($app->databaseSettings()['default_rules_policy'] === 'deny') {
+                $strictRulesAppsCount++;
+            }
+        }
+
+        $realtimeConfigured = $this->realtimePublisher->isServerConfigured();
+        $realtimeOnline = false;
+        if ($realtimeConfigured) {
+            try {
+                $internalUrl = rtrim(trim((string) config('zenbase.realtime.internal_url', '')), '/');
+                $realtimeOnline = Http::timeout(0.8)->get("{$internalUrl}/health")->successful();
+            } catch (Throwable) {
+                $realtimeOnline = false;
             }
         }
 
@@ -105,6 +134,10 @@ class AdminDashboardController extends Controller
                 'suspended_users' => $suspendedUsers,
                 'total_apps' => $apps->count(),
                 'mcp_enabled_apps' => $mcpEnabledCount,
+                'realtime_enabled_apps' => $realtimeEnabledCount,
+                'push_enabled_apps' => $pushEnabledCount,
+                'strict_rules_apps' => $strictRulesAppsCount,
+                'default_max_connections_per_app' => $platformSettings['default_user_max_connections_per_app'],
                 'total_api_calls' => (int) App::query()->sum('api_calls_count'),
                 'total_files' => AppFile::query()->count(),
                 'total_functions' => AppFunction::query()->count(),
@@ -131,6 +164,8 @@ class AdminDashboardController extends Controller
                 'php_version' => PHP_VERSION,
                 'laravel_version' => app()->version(),
                 'sqlite_version' => $sqliteVersion,
+                'realtime_server_configured' => $realtimeConfigured,
+                'realtime_server_online' => $realtimeOnline,
                 'recent_logs' => $recentFunctionLogs,
             ],
         ]);

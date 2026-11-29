@@ -143,9 +143,17 @@ return [
     */
 
     'passkeys' => [
-        'relying_party_id' => parse_url(config('app.url'), PHP_URL_HOST),
-        'allowed_origins' => [config('app.url')],
-        'user_handle_secret' => env('PASSKEYS_USER_HANDLE_SECRET', config('app.key')),
+        'relying_party_id' => env('PASSKEYS_RELYING_PARTY_ID') ?: (parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST) ?: 'localhost'),
+        'allowed_origins' => array_values(array_unique(array_filter(array_map(
+            static fn (string $origin): string => rtrim(trim($origin), '/'),
+            [
+                (string) env('APP_URL', 'http://localhost'),
+                ...explode(',', (string) env('PASSKEYS_ALLOWED_ORIGINS', '')),
+            ],
+        )))),
+        'explicit_relying_party_id' => env('PASSKEYS_RELYING_PARTY_ID') !== null && trim((string) env('PASSKEYS_RELYING_PARTY_ID')) !== '',
+        'explicit_allowed_origins' => env('PASSKEYS_ALLOWED_ORIGINS') !== null && trim((string) env('PASSKEYS_ALLOWED_ORIGINS')) !== '',
+        'user_handle_secret' => env('PASSKEYS_USER_HANDLE_SECRET', env('APP_KEY')),
         'timeout' => 60000,
     ],
 

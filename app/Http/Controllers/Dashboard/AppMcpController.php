@@ -31,6 +31,10 @@ class AppMcpController extends Controller
             'title' => 'Workflow opérationnel MCP',
             'description' => 'Découverte préalable, respect des permissions granulaires, confirmation avant actions destructrices et hygiène des secrets.',
         ],
+        'zenbase-realtime-push' => [
+            'title' => 'Realtime (WS/SSE) & Zenbase Push',
+            'description' => 'Intégration Temps Réel (DB Events, Presence, Broadcast) et Notifications Push souveraines (VAPID, zenbase-sw.js, Flutter/Dart, Store & Forward, Topics, UnifiedPush et clé zb_push_key_).',
+        ],
     ];
 
     /**
@@ -74,6 +78,7 @@ class AppMcpController extends Controller
             'allow_functions' => ['required', 'boolean'],
             'allow_auth_management' => ['required', 'boolean'],
             'allow_storage_write' => ['required', 'boolean'],
+            'allow_realtime_push' => ['sometimes', 'boolean'],
         ]);
 
         $readOnly = (bool) $validated['read_only'];
@@ -85,6 +90,7 @@ class AppMcpController extends Controller
             'allow_functions' => ! $readOnly && (bool) $validated['allow_functions'],
             'allow_auth_management' => ! $readOnly && (bool) $validated['allow_auth_management'],
             'allow_storage_write' => ! $readOnly && (bool) $validated['allow_storage_write'],
+            'allow_realtime_push' => ! $readOnly && (bool) ($validated['allow_realtime_push'] ?? false),
         ];
 
         $app->update(['settings' => $settings]);

@@ -1,0 +1,16 @@
+name: zenbase_sdk
+description: Official Pure Dart & Flutter SDK for Zenbase BaaS (NoSQL JSON1 Database, Auth, Storage, and Serverless PHP Web Functions).
+version: 0.1.0
+homepage: https://github.com/zenbase/zenbase-sdk-dart
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  http: ^1.2.2
+  http_parser: ^4.0.2
+  web_socket_channel: ^3.0.1
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

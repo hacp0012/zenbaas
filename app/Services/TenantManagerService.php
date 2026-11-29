@@ -11,6 +11,16 @@ use Illuminate\Support\Facades\Schema;
 
 class TenantManagerService
 {
+    private ?App $currentApp = null;
+
+    /**
+     * Return the currently connected tenant application, if any.
+     */
+    public function currentApp(): ?App
+    {
+        return $this->currentApp;
+    }
+
     /**
      * Get the absolute path to the tenant SQLite database file for the given app.
      */
@@ -70,6 +80,7 @@ class TenantManagerService
 
         DB::purge('tenant');
         $connection = DB::connection('tenant');
+        $this->currentApp = $app;
 
         $this->ensureSchemaInitialized();
 
@@ -96,12 +107,21 @@ class TenantManagerService
                 $table->id();
                 $table->string('name')->unique();
                 $table->json('schema')->nullable();
+                $table->json('rules')->nullable();
                 $table->timestamps();
             });
-        } elseif (! $schema->hasColumn('collections', 'schema')) {
-            $schema->table('collections', function (Blueprint $table): void {
-                $table->json('schema')->nullable();
-            });
+        } else {
+            if (! $schema->hasColumn('collections', 'schema')) {
+                $schema->table('collections', function (Blueprint $table): void {
+                    $table->json('schema')->nullable();
+                });
+            }
+
+            if (! $schema->hasColumn('collections', 'rules')) {
+                $schema->table('collections', function (Blueprint $table): void {
+                    $table->json('rules')->nullable();
+                });
+            }
         }
 
         if (! $schema->hasTable('records')) {
@@ -133,6 +153,55 @@ class TenantManagerService
                 $table->string('name')->nullable();
             });
         }
+
+        if (! $schema->hasTable('push_devices')) {
+            $schema->create('push_devices', function (Blueprint $table): void {
+                $table->uuid('id')->primary();
+                $table->string('token')->unique();
+                $table->uuid('user_id')->nullable()->index();
+                $table->string('platform', 32)->default('ws')->index();
+                $table->string('device_name', 160)->nullable();
+                $table->json('subscription_json')->nullable();
+                $table->json('metadata')->nullable();
+                $table->unsignedBigInteger('last_seq_acked')->default(0);
+                $table->timestamp('last_seen_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! $schema->hasTable('push_topics')) {
+            $schema->create('push_topics', function (Blueprint $table): void {
+                $table->id();
+                $table->uuid('device_id')->index();
+                $table->string('topic', 64)->index();
+                $table->timestamp('created_at')->nullable();
+
+                $table->unique(['device_id', 'topic']);
+            });
+        }
+
+        if (! $schema->hasTable('push_messages')) {
+            $schema->create('push_messages', function (Blueprint $table): void {
+                $table->uuid('id')->primary();
+                $table->unsignedBigInteger('seq')->index();
+                $table->uuid('batch_id')->index();
+                $table->uuid('device_id')->index();
+                $table->string('device_token')->index();
+                $table->string('title', 255)->nullable();
+                $table->text('body')->nullable();
+                $table->string('icon', 512)->nullable();
+                $table->string('click_action', 512)->nullable();
+                $table->json('data')->nullable();
+                $table->string('priority', 16)->default('normal');
+                $table->string('status', 24)->default('queued')->index();
+                $table->string('transport_used', 24)->nullable();
+                $table->text('error_message')->nullable();
+                $table->timestamp('expires_at')->index();
+                $table->timestamp('delivered_at')->nullable();
+                $table->timestamp('acked_at')->nullable();
+                $table->timestamp('created_at')->nullable();
+            });
+        }
     }
 
     /**
@@ -143,6 +212,10 @@ class TenantManagerService
         $dbPath = $this->getDatabasePath($app);
 
         DB::purge('tenant');
+
+        if ($this->currentApp?->id === $app->id) {
+            $this->currentApp = null;
+        }
 
         if (file_exists($dbPath)) {
             @unlink($dbPath);

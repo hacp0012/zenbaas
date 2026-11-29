@@ -26,6 +26,14 @@ class ProfileController extends Controller
     }
 
     /**
+     * Show the dedicated account quota and validity page for client accounts.
+     */
+    public function quota(): Response
+    {
+        return Inertia::render('settings/quota');
+    }
+
+    /**
      * Update the user's profile information.
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse

@@ -3,17 +3,23 @@
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminDiagnosticController;
 use App\Http\Controllers\Admin\AdminSettingsController;
+use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Dashboard\AppCorsController;
 use App\Http\Controllers\Dashboard\AppDatabaseController;
+use App\Http\Controllers\Dashboard\AppDatabaseTransferController;
 use App\Http\Controllers\Dashboard\AppFunctionController;
 use App\Http\Controllers\Dashboard\AppLogController;
 use App\Http\Controllers\Dashboard\AppMcpController;
+use App\Http\Controllers\Dashboard\AppPushController;
+use App\Http\Controllers\Dashboard\AppRealtimeController;
 use App\Http\Controllers\Dashboard\AppSettingsController;
 use App\Http\Controllers\Dashboard\AppStorageController;
 use App\Http\Controllers\Dashboard\AppTenantUserController;
 use App\Http\Controllers\Dashboard\ClientAppController;
+use App\Http\Controllers\Dashboard\ClientSupportController;
 use App\Http\Controllers\DocsController;
+use App\Models\PlatformSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -35,6 +41,7 @@ Route::middleware(['auth'])->get('/account-suspended', function (Request $reques
         'name' => $user->name,
         'isExpired' => $user->isExpired(),
         'expiresAt' => $user->expires_at?->toIso8601String(),
+        'supportEmail' => PlatformSetting::supportEmail(),
     ]);
 })->name('account.suspended');
 
@@ -46,11 +53,19 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
         Route::get('skills/zenbase-skills.zip', [AppMcpController::class, 'downloadSkillsBundle'])->name('skills.bundle');
         Route::get('skills/{skill}/SKILL.md', [AppMcpController::class, 'downloadSkill'])->name('skills.download');
 
+        Route::get('support', [ClientSupportController::class, 'index'])->name('support.index');
+        Route::post('support', [ClientSupportController::class, 'store'])->name('support.store');
+        Route::post('support/{supportMessage}/reply', [ClientSupportController::class, 'reply'])->name('support.reply');
+
         Route::get('apps', [ClientAppController::class, 'index'])->name('apps.index');
         Route::post('apps', [ClientAppController::class, 'store'])->name('apps.store');
         Route::get('apps/{app}', [ClientAppController::class, 'show'])->name('apps.show');
         Route::get('apps/{app}/integrations', [ClientAppController::class, 'integrations'])->name('apps.integrations');
         Route::get('apps/{app}/database', [ClientAppController::class, 'database'])->name('apps.database');
+        Route::get('apps/{app}/database/import-export', [ClientAppController::class, 'databaseImportExport'])->name('apps.database.import_export');
+        Route::get('apps/{app}/database/export', [AppDatabaseTransferController::class, 'export'])->name('apps.database.export');
+        Route::post('apps/{app}/database/import/preview', [AppDatabaseTransferController::class, 'previewImport'])->name('apps.database.import.preview');
+        Route::post('apps/{app}/database/import', [AppDatabaseTransferController::class, 'import'])->name('apps.database.import');
         Route::get('apps/{app}/auth', [ClientAppController::class, 'auth'])->name('apps.auth');
         Route::get('apps/{app}/storage', [ClientAppController::class, 'storage'])->name('apps.storage');
         Route::get('apps/{app}/cors', [ClientAppController::class, 'cors'])->name('apps.cors');
@@ -59,6 +74,17 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
         Route::get('apps/{app}/functions/env', [ClientAppController::class, 'functionEnv'])->name('apps.functions.env');
         Route::get('apps/{app}/mcp', [ClientAppController::class, 'mcp'])->name('apps.mcp');
         Route::put('apps/{app}/mcp', [AppMcpController::class, 'update'])->name('apps.mcp.update');
+        Route::get('apps/{app}/realtime', [ClientAppController::class, 'realtime'])->name('apps.realtime');
+        Route::put('apps/{app}/realtime', [AppRealtimeController::class, 'update'])->name('apps.realtime.update');
+        Route::post('apps/{app}/realtime/token', [AppRealtimeController::class, 'issueInspectorToken'])->name('apps.realtime.token');
+        Route::post('apps/{app}/realtime/broadcast', [AppRealtimeController::class, 'sendTestBroadcast'])->name('apps.realtime.broadcast');
+        Route::get('apps/{app}/push', [ClientAppController::class, 'push'])->name('apps.push');
+        Route::put('apps/{app}/push', [AppPushController::class, 'update'])->name('apps.push.update');
+        Route::post('apps/{app}/push/regenerate-key', [AppPushController::class, 'regeneratePushKey'])->name('apps.push.regenerate_key');
+        Route::post('apps/{app}/push/regenerate-vapid', [AppPushController::class, 'regenerateVapidKeys'])->name('apps.push.regenerate_vapid');
+        Route::get('apps/{app}/push/service-worker.js', [AppPushController::class, 'downloadServiceWorker'])->name('apps.push.service_worker');
+        Route::post('apps/{app}/push/test-send', [AppPushController::class, 'sendTestNotification'])->name('apps.push.test_send');
+        Route::delete('apps/{app}/push/devices/{deviceId}', [AppPushController::class, 'destroyDevice'])->name('apps.push.devices.destroy');
         Route::get('apps/{app}/skills', [ClientAppController::class, 'skills'])->name('apps.skills');
         Route::get('apps/{app}/logs', [ClientAppController::class, 'logs'])->name('apps.logs');
         Route::get('apps/{app}/logs/export', [AppLogController::class, 'export'])->name('apps.logs.export');
@@ -70,8 +96,11 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
         Route::post('apps/{app}/regenerate-keys', [ClientAppController::class, 'regenerateKeys'])->name('apps.regenerate_keys');
         Route::delete('apps/{app}', [ClientAppController::class, 'destroy'])->name('apps.destroy');
 
+        Route::put('apps/{app}/database/policy', [AppDatabaseController::class, 'updateRulesPolicy'])->name('apps.database.policy');
         Route::post('apps/{app}/collections', [AppDatabaseController::class, 'storeCollection'])->name('apps.collections.store');
         Route::put('apps/{app}/collections/{collection}/schema', [AppDatabaseController::class, 'updateCollectionSchema'])->name('apps.collections.schema');
+        Route::put('apps/{app}/collections/{collection}/rules', [AppDatabaseController::class, 'updateCollectionRules'])->name('apps.collections.rules');
+        Route::post('apps/{app}/collections/{collection}/rules/simulate', [AppDatabaseController::class, 'simulateCollectionRules'])->name('apps.collections.rules.simulate');
         Route::delete('apps/{app}/collections/{collection}', [AppDatabaseController::class, 'destroyCollection'])->name('apps.collections.destroy');
         Route::post('apps/{app}/collections/{collection}/records', [AppDatabaseController::class, 'storeRecord'])->name('apps.records.store');
         Route::put('apps/{app}/collections/{collection}/records/{recordId}', [AppDatabaseController::class, 'updateRecord'])->name('apps.records.update');
@@ -117,6 +146,13 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
         Route::get('diagnostic/logs', [AdminDiagnosticController::class, 'logs'])->name('diagnostic.logs');
         Route::get('diagnostic/logs/download', [AdminDiagnosticController::class, 'downloadLogs'])->name('diagnostic.logs.download');
         Route::delete('diagnostic/logs', [AdminDiagnosticController::class, 'clearLogs'])->name('diagnostic.logs.clear');
+
+        Route::get('support', [AdminSupportController::class, 'index'])->name('support.index');
+        Route::put('support/email', [AdminSupportController::class, 'updateSupportEmail'])->name('support.email.update');
+        Route::post('support/{supportMessage}/reply', [AdminSupportController::class, 'reply'])->name('support.reply');
+        Route::patch('support/{supportMessage}/status', [AdminSupportController::class, 'updateStatus'])->name('support.status');
+        Route::patch('support/{supportMessage}/toggle-read', [AdminSupportController::class, 'toggleRead'])->name('support.toggle_read');
+        Route::delete('support/{supportMessage}', [AdminSupportController::class, 'destroy'])->name('support.destroy');
     });
 });
 

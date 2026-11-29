@@ -1,0 +1,16 @@
+[Unit]
+Description=Zenbase Realtime Node.js Server (WebSocket & SSE)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/var/www/zenbase-realtime
+EnvironmentFile=/var/www/zenbase-realtime/.env
+ExecStart=/usr/bin/node /var/www/zenbase-realtime/dist/index.js
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

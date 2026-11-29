@@ -1,6 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
+    ArrowLeftRight,
+    Bell,
     BookOpen,
     Bot,
     ChevronRight,
@@ -10,9 +12,12 @@ import {
     Gauge,
     Globe,
     KeyRound,
+    Layers,
     LayoutDashboard,
+    MessageSquare,
     Moon,
     Plug,
+    Radio,
     ScrollText,
     Settings,
     ShieldAlert,
@@ -86,8 +91,14 @@ export function ClientAppSidebar() {
     const { resolvedAppearance, updateAppearance } = useAppearance();
 
     const baseAppUrl = app ? `/dashboard/apps/${app.id}` : '';
+    const isDatabaseSectionActive =
+        app !== undefined && currentUrl.startsWith(`${baseAppUrl}/database`);
     const isFunctionsSectionActive =
         app !== undefined && currentUrl.startsWith(`${baseAppUrl}/functions`);
+    const isRealtimePushSectionActive =
+        app !== undefined &&
+        (currentUrl.startsWith(`${baseAppUrl}/realtime`) ||
+            currentUrl.startsWith(`${baseAppUrl}/push`));
     const isAiSectionActive =
         app !== undefined &&
         (currentUrl.startsWith(`${baseAppUrl}/mcp`) ||
@@ -96,10 +107,20 @@ export function ClientAppSidebar() {
         app !== undefined && currentUrl.startsWith(`${baseAppUrl}/settings`);
 
     const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
+        database: isDatabaseSectionActive,
         functions: isFunctionsSectionActive,
+        realtime_push: isRealtimePushSectionActive,
         ai: isAiSectionActive,
         settings: isSettingsSectionActive,
     });
+
+    useEffect(() => {
+        if (isDatabaseSectionActive) {
+            setOpenMenus((prev) =>
+                prev.database ? prev : { ...prev, database: true },
+            );
+        }
+    }, [isDatabaseSectionActive]);
 
     useEffect(() => {
         if (isFunctionsSectionActive) {
@@ -108,6 +129,14 @@ export function ClientAppSidebar() {
             );
         }
     }, [isFunctionsSectionActive]);
+
+    useEffect(() => {
+        if (isRealtimePushSectionActive) {
+            setOpenMenus((prev) =>
+                prev.realtime_push ? prev : { ...prev, realtime_push: true },
+            );
+        }
+    }, [isRealtimePushSectionActive]);
 
     useEffect(() => {
         if (isAiSectionActive) {
@@ -133,6 +162,9 @@ export function ClientAppSidebar() {
             : 'RW'
         : 'Off';
 
+    const realtimeStatusBadge = app.realtime_settings?.enabled ? 'On' : 'Off';
+    const pushStatusBadge = app.push_settings?.enabled ? 'On' : 'Off';
+
     const appSections: SidebarSection[] = [
         {
             type: 'link',
@@ -153,12 +185,30 @@ export function ClientAppSidebar() {
             badge: null,
         },
         {
-            type: 'link',
-            title: 'Base de Données NoSQL',
-            href: `${baseAppUrl}/database`,
+            type: 'collapsible',
+            key: 'database',
+            title: 'Base de données',
             icon: Database,
-            isActive: currentUrl.startsWith(`${baseAppUrl}/database`),
-            badge: app.collections_count ?? 0,
+            isActive: isDatabaseSectionActive,
+            subItems: [
+                {
+                    title: 'Base de données NoSQL',
+                    href: `${baseAppUrl}/database`,
+                    icon: Layers,
+                    isActive:
+                        currentUrl === `${baseAppUrl}/database` ||
+                        currentUrl.startsWith(`${baseAppUrl}/database?`),
+                    badge: app.collections_count ?? 0,
+                },
+                {
+                    title: 'Import & Export',
+                    href: `${baseAppUrl}/database/import-export`,
+                    icon: ArrowLeftRight,
+                    isActive: currentUrl.startsWith(
+                        `${baseAppUrl}/database/import-export`,
+                    ),
+                },
+            ],
         },
         {
             type: 'link',
@@ -183,6 +233,29 @@ export function ClientAppSidebar() {
             icon: Globe,
             isActive: currentUrl.startsWith(`${baseAppUrl}/cors`),
             badge: app.cors_origins_count ?? app.cors_origins?.length ?? 0,
+        },
+        {
+            type: 'collapsible',
+            key: 'realtime_push',
+            title: 'Realtime & Push',
+            icon: Radio,
+            isActive: isRealtimePushSectionActive,
+            subItems: [
+                {
+                    title: 'Realtime (WS / SSE)',
+                    href: `${baseAppUrl}/realtime`,
+                    icon: Radio,
+                    isActive: currentUrl.startsWith(`${baseAppUrl}/realtime`),
+                    badge: realtimeStatusBadge,
+                },
+                {
+                    title: 'Push Notifications',
+                    href: `${baseAppUrl}/push`,
+                    icon: Bell,
+                    isActive: currentUrl.startsWith(`${baseAppUrl}/push`),
+                    badge: pushStatusBadge,
+                },
+            ],
         },
         {
             type: 'collapsible',
@@ -449,6 +522,20 @@ export function ClientAppSidebar() {
 
             <SidebarFooter>
                 <SidebarMenu>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            asChild
+                            tooltip={{ children: 'Support & Contact' }}
+                        >
+                            <Link
+                                href={`/dashboard/support?app=${app.id}`}
+                                prefetch
+                            >
+                                <MessageSquare className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                <span>Support &amp; Contact</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
                     <SidebarMenuItem>
                         <SidebarMenuButton
                             onClick={() =>

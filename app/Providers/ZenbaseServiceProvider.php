@@ -5,7 +5,12 @@ namespace App\Providers;
 use App\Mcp\Support\McpAppContext;
 use App\Models\App;
 use App\Modules\Database\Engines\NoSqlDatabaseEngine;
+use App\Modules\Database\Services\DatabaseTransferService;
 use App\Modules\Functions\Services\FunctionRunnerService;
+use App\Modules\Push\Services\PushService;
+use App\Modules\Push\Services\VapidKeyGenerator;
+use App\Modules\Realtime\Services\RealtimePublisherService;
+use App\Modules\Realtime\Services\RealtimeTokenService;
 use App\Modules\Storage\Services\StorageManagerService;
 use App\Services\AppLogService;
 use App\Services\TenantManagerService;
@@ -24,7 +29,12 @@ class ZenbaseServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(TenantManagerService::class);
+        $this->app->singleton(RealtimeTokenService::class);
+        $this->app->singleton(RealtimePublisherService::class);
+        $this->app->singleton(VapidKeyGenerator::class);
+        $this->app->singleton(PushService::class);
         $this->app->singleton(NoSqlDatabaseEngine::class);
+        $this->app->singleton(DatabaseTransferService::class);
         $this->app->singleton(StorageManagerService::class);
         $this->app->singleton(AppLogService::class);
         $this->app->singleton(FunctionRunnerService::class);
@@ -77,6 +87,22 @@ class ZenbaseServiceProvider extends ServiceProvider
             settingKey: 'mcp_per_minute',
             forceIpScope: false,
             scopeLabel: 'Serveur MCP',
+        ));
+
+        RateLimiter::for('zenbase-realtime', fn (Request $request): Limit => $this->buildAppRateLimit(
+            request: $request,
+            bucket: 'realtime',
+            settingKey: 'api_per_minute',
+            forceIpScope: true,
+            scopeLabel: 'Realtime',
+        ));
+
+        RateLimiter::for('zenbase-push', fn (Request $request): Limit => $this->buildAppRateLimit(
+            request: $request,
+            bucket: 'push',
+            settingKey: 'api_per_minute',
+            forceIpScope: false,
+            scopeLabel: 'Push Notifications',
         ));
     }
 
