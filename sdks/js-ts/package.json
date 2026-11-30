@@ -1,7 +1,7 @@
 {
     "name": "@hacp0012/zenbase-sdk",
-    "version": "1.0.2",
-    "description": "SDK officiel JavaScript / TypeScript & Node.js pour Zenbase BaaS (Database NoSQL, Auth, Storage, Serverless PHP Functions)",
+    "version": "1.2.0",
+    "description": "SDK officiel JavaScript / TypeScript & Node.js pour Zenbase BaaS (Database NoSQL, Auth, Storage, Serverless PHP Functions, Realtime, etc.)",
     "type": "module",
     "main": "./dist/index.js",
     "module": "./dist/index.js",
