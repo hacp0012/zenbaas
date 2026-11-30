@@ -1,21 +1,44 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { RealtimeServerConfig } from './types.js';
 
-function loadDotEnvIfPresent(): void {
-    const envPath = resolve(process.cwd(), '.env');
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Resolve candidate `.env` file paths in priority order so the server works regardless of
+ * the current working directory (`node dist/index.js`, `cd dist && node index.js`, PM2, systemd, etc.).
+ */
+export function resolveCandidateEnvPaths(
+    cwd: string = process.cwd(),
+    moduleDir: string = MODULE_DIR,
+): string[] {
+    const candidates = [
+        resolve(moduleDir, '.env'),
+        resolve(moduleDir, '..', '.env'),
+        resolve(cwd, '.env'),
+        resolve(moduleDir, '..', '..', '.env'),
+    ];
+
+    return Array.from(new Set(candidates));
+}
+
+function loadDotEnvFile(envPath: string, targetEnv: NodeJS.ProcessEnv = process.env): boolean {
     if (!existsSync(envPath)) {
-        return;
+        return false;
     }
 
     const lines = readFileSync(envPath, 'utf8').split(/\r?\n/);
 
     for (const rawLine of lines) {
-        const line = rawLine.trim();
+        let line = rawLine.trim();
 
         if (!line || line.startsWith('#')) {
             continue;
+        }
+
+        if (line.startsWith('export ')) {
+            line = line.slice(7).trim();
         }
 
         const separatorIdx = line.indexOf('=');
@@ -34,10 +57,29 @@ function loadDotEnvIfPresent(): void {
             value = value.slice(1, -1);
         }
 
-        if (!(key in process.env)) {
-            process.env[key] = value;
+        const existing = targetEnv[key];
+
+        if ((existing === undefined || existing.trim() === '') && value !== '') {
+            targetEnv[key] = value;
         }
     }
+
+    return true;
+}
+
+export function loadDotEnvIfPresent(
+    candidatePaths: string[] = resolveCandidateEnvPaths(),
+    targetEnv: NodeJS.ProcessEnv = process.env,
+): string[] {
+    const loadedPaths: string[] = [];
+
+    for (const envPath of candidatePaths) {
+        if (loadDotEnvFile(envPath, targetEnv)) {
+            loadedPaths.push(envPath);
+        }
+    }
+
+    return loadedPaths;
 }
 
 export function loadConfig(overrides: Partial<RealtimeServerConfig> = {}): RealtimeServerConfig {
@@ -46,8 +88,9 @@ export function loadConfig(overrides: Partial<RealtimeServerConfig> = {}): Realt
     const secret = (overrides.secret ?? process.env.ZENBASE_REALTIME_SECRET ?? '').trim();
 
     if (!secret) {
+        const searched = resolveCandidateEnvPaths().join(', ');
         throw new Error(
-            '[Zenbase Realtime] ZENBASE_REALTIME_SECRET is required. Set it in .env or environment variables.',
+            `[Zenbase Realtime] ZENBASE_REALTIME_SECRET is required. Set it in .env or environment variables (searched: ${searched}).`,
         );
     }
 

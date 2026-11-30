@@ -5,6 +5,12 @@
 
     RewriteEngine On
 
+    # Proxy Zenbase Realtime (WebSocket + SSE + HTTP) sur /rt/*
+    # adapter l'IP et le port par cel du VPS
+    RewriteCond %{HTTP:Upgrade} =websocket [NC]
+    RewriteRule ^rt/(.*)$ ws://127.0.0.1:6002/$1 [P,L]
+    RewriteRule ^rt/(.*)$ http://127.0.0.1:6002/$1 [P,L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
