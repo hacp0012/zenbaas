@@ -341,7 +341,9 @@ PHP,
         'X-Zenbase-Api-Key' => $app->public_key,
     ])->assertStatus(500);
 
-    Http::assertSentCount(2);
+    expect(
+        Http::recorded(fn ($request): bool => $request->url() === 'https://api.example.com/ping')
+    )->toHaveCount(2);
 
     app(TenantManagerService::class)->deleteDatabase($app);
 });

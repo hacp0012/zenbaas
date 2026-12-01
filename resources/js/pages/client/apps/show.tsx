@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     Activity,
     ArrowRight,
@@ -11,11 +11,13 @@ import {
     HardDrive,
     KeyRound,
     Radio,
+    RefreshCw,
     ShieldCheck,
     Users,
     Zap,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { LiveStatusBadge } from '@/components/live-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,6 +27,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { useLiveSync } from '@/hooks/use-live-sync';
 import { dashboard } from '@/routes';
 import type { ZenbaseApp } from '@/types';
 
@@ -169,6 +172,30 @@ export default function ClientAppShow({
         useState<ActivityMetricFilter>('all');
     const [hoveredDayIndex, setHoveredDayIndex] = useState<number | null>(null);
     const [hoveredRunIndex, setHoveredRunIndex] = useState<number | null>(null);
+    const [liveEnabled, setLiveEnabled] = useState(false);
+    const [isRefreshing, setIsRefreshing] = useState(false);
+
+    const liveSync = useLiveSync({
+        enabled: liveEnabled,
+        tokenUrl: `/dashboard/apps/${app.id}/dashboard-realtime/token`,
+        channels: [
+            'broadcast:db',
+            'broadcast:push',
+            'broadcast:auth',
+            'broadcast:logs',
+        ],
+        onlyProps: ['app', 'analytics'],
+        throttleMs: 5000,
+        fallbackPollMs: 15000,
+    });
+
+    function handleRefreshOverview() {
+        router.reload({
+            only: ['app', 'analytics'],
+            onStart: () => setIsRefreshing(true),
+            onFinish: () => setIsRefreshing(false),
+        });
+    }
 
     const dailyActivity = analytics.daily_activity;
 
@@ -282,6 +309,41 @@ export default function ClientAppShow({
         <>
             <Head title={`${app.name} — Vue d'ensemble`} />
             <div className="space-y-6">
+                {/* Supervision Controls Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 className="text-sm font-semibold tracking-tight">
+                            Vue d&apos;ensemble &amp; Supervision
+                        </h2>
+                        <p className="text-xs text-muted-foreground">
+                            Activez le mode Live pour suivre les métriques de
+                            l&apos;application en temps réel (actualisation
+                            régulée toutes les 5 s).
+                        </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isRefreshing}
+                            onClick={handleRefreshOverview}
+                        >
+                            <RefreshCw
+                                className={`mr-1.5 size-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
+                            />
+                            Refresh
+                        </Button>
+                        <LiveStatusBadge
+                            enabled={liveEnabled}
+                            status={liveSync.status}
+                            lastUpdatedAt={liveSync.lastUpdatedAt}
+                            isReloading={liveSync.isReloading}
+                            onToggle={() => setLiveEnabled((prev) => !prev)}
+                        />
+                    </div>
+                </div>
+
                 {/* Top KPI Strip */}
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Card>

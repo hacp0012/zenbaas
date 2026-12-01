@@ -475,6 +475,54 @@ function ensurePhpTokenizerAndCompletions(monacoInstance: typeof monaco): void {
                         "Retourne l'adresse e-mail de l'utilisateur authentifié ou null.",
                 },
                 {
+                    label: '$context->auth->forgotPassword',
+                    kind: monacoInstance.languages.CompletionItemKind.Snippet,
+                    insertText:
+                        "\\$context->auth->forgotPassword(${1:'client@exemple.com'}, ${2:['redirect_url' => 'https://app.exemple.com/reset']})",
+                    insertTextRules:
+                        monacoInstance.languages.CompletionItemInsertTextRule
+                            .InsertAsSnippet,
+                    detail: 'Zenbase Auth — Envoyer e-mail reset mot de passe',
+                    documentation:
+                        "Envoie l'e-mail Zenbase standard (code 6 chiffres + lien optionnel validé CORS). Réponse neutre anti-énumération.",
+                },
+                {
+                    label: '$context->auth->generatePasswordReset',
+                    kind: monacoInstance.languages.CompletionItemKind.Snippet,
+                    insertText:
+                        "\\$context->auth->generatePasswordReset(${1:'client@exemple.com'}, ${2:['redirect_url' => 'https://app.exemple.com/reset']})",
+                    insertTextRules:
+                        monacoInstance.languages.CompletionItemInsertTextRule
+                            .InsertAsSnippet,
+                    detail: 'Zenbase Auth — Générer code/token reset personnalisé',
+                    documentation:
+                        "Génère code 6 chiffres + token + reset_url sans envoyer l'e-mail par défaut (idéal pour template $context->mail ou SMS).",
+                },
+                {
+                    label: '$context->auth->verifyPasswordReset',
+                    kind: monacoInstance.languages.CompletionItemKind.Snippet,
+                    insertText:
+                        "\\$context->auth->verifyPasswordReset(['email' => ${1:'client@exemple.com'}, 'code' => ${2:'123456'}])",
+                    insertTextRules:
+                        monacoInstance.languages.CompletionItemInsertTextRule
+                            .InsertAsSnippet,
+                    detail: 'Zenbase Auth — Vérifier code/token reset',
+                    documentation:
+                        'Pré-valide un code à 6 chiffres ou un jeton de réinitialisation sans le consommer.',
+                },
+                {
+                    label: '$context->auth->resetPassword',
+                    kind: monacoInstance.languages.CompletionItemKind.Snippet,
+                    insertText:
+                        "\\$context->auth->resetPassword(['email' => ${1:'client@exemple.com'}, 'code' => ${2:'123456'}, 'new_password' => ${3:'NouveauMotDePasse123!'}])",
+                    insertTextRules:
+                        monacoInstance.languages.CompletionItemInsertTextRule
+                            .InsertAsSnippet,
+                    detail: 'Zenbase Auth — Appliquer nouveau mot de passe',
+                    documentation:
+                        'Consomme le code/token, met à jour le mot de passe et révoque les anciennes sessions.',
+                },
+                {
                     label: '$context->mail->send',
                     kind: monacoInstance.languages.CompletionItemKind.Snippet,
                     insertText:
@@ -484,7 +532,7 @@ function ensurePhpTokenizerAndCompletions(monacoInstance: typeof monaco): void {
                             .InsertAsSnippet,
                     detail: 'Zenbase Mail — Envoyer un e-mail',
                     documentation:
-                        "Envoie immédiatement un e-mail sécurisé (max 5/invocation, 10 destinataires, 30/min par application).",
+                        'Envoie immédiatement un e-mail sécurisé (max 5/invocation, 10 destinataires, 30/min par application).',
                 },
                 {
                     label: '$context->mail->queue',
@@ -520,7 +568,7 @@ function ensurePhpTokenizerAndCompletions(monacoInstance: typeof monaco): void {
                             .InsertAsSnippet,
                     detail: 'Zenbase HTTP — Requête HTTPS POST (anti-SSRF)',
                     documentation:
-                        "Exécute une requête HTTPS POST JSON sécurisée (max 5 requêtes/invocation, timeout 1-4s).",
+                        'Exécute une requête HTTPS POST JSON sécurisée (max 5 requêtes/invocation, timeout 1-4s).',
                 },
                 {
                     label: '$context->http->withToken',
@@ -555,7 +603,7 @@ function ensurePhpTokenizerAndCompletions(monacoInstance: typeof monaco): void {
                             .InsertAsSnippet,
                     detail: 'Zenbase HTTP — Délai maximal (1 à 4 s)',
                     documentation:
-                        "Définit le timeout en secondes (borné entre 1 et 4 secondes).",
+                        'Définit le timeout en secondes (borné entre 1 et 4 secondes).',
                 },
                 {
                     label: "$context->env['KEY']",
@@ -896,6 +944,307 @@ export function MonacoCodeEditor({
                         };
                     },
                 });
+        } else if (language === 'javascript') {
+            const envProps = envKeys
+                .map((key) => `    readonly ${JSON.stringify(key)}?: string;`)
+                .join('\n');
+
+            const zenbaseJsDts = `
+interface ZenbaseEvent {
+    payload: Record<string, any>;
+    headers: Record<string, string | string[]>;
+    [key: string]: any;
+}
+interface ZenbaseCollectionBuilder {
+    where(field: string, value: any): ZenbaseCollectionBuilder;
+    where(field: string, operator: '=' | '==' | '!=' | '<>' | '>' | '>=' | '<' | '<=' | 'like' | 'contains' | 'in', value: any): ZenbaseCollectionBuilder;
+    orderBy(field: string, direction?: 'asc' | 'desc'): ZenbaseCollectionBuilder;
+    limit(count: number): ZenbaseCollectionBuilder;
+    offset(count: number): ZenbaseCollectionBuilder;
+    get(): Promise<Record<string, any>[]>;
+    select(): Promise<Record<string, any>[]>;
+    find(id: string): Promise<Record<string, any> | null>;
+    create(data: Record<string, any>): Promise<Record<string, any>>;
+    update(id: string, data: Record<string, any>): Promise<Record<string, any> | null>;
+    delete(id: string): Promise<boolean>;
+}
+interface ZenbaseHttpClient {
+    withHeaders(headers: Record<string, string | number>): ZenbaseHttpClient;
+    withToken(token: string, type?: string): ZenbaseHttpClient;
+    timeout(seconds: number): ZenbaseHttpClient;
+    get(url: string, query?: Record<string, any>, headers?: Record<string, string | number>): Promise<{ status: number; ok: boolean; body: string; json: any; headers: Record<string, string[]> }>;
+    post(url: string, data?: Record<string, any>, headers?: Record<string, string | number>): Promise<{ status: number; ok: boolean; body: string; json: any; headers: Record<string, string[]> }>;
+    put(url: string, data?: Record<string, any>, headers?: Record<string, string | number>): Promise<{ status: number; ok: boolean; body: string; json: any; headers: Record<string, string[]> }>;
+    patch(url: string, data?: Record<string, any>, headers?: Record<string, string | number>): Promise<{ status: number; ok: boolean; body: string; json: any; headers: Record<string, string[]> }>;
+    delete(url: string, data?: Record<string, any>, headers?: Record<string, string | number>): Promise<{ status: number; ok: boolean; body: string; json: any; headers: Record<string, string[]> }>;
+    request(method: string, url: string, options?: Record<string, any>): Promise<{ status: number; ok: boolean; body: string; json: any; headers: Record<string, string[]> }>;
+}
+interface ZenbaseContext {
+    readonly env: Readonly<{
+${envProps}
+        [key: string]: string | undefined;
+    }>;
+    readonly auth: {
+        check(): boolean;
+        user(): { id: string; email: string; auth_method: string; created_at: string | null } | null;
+        id(): string | null;
+        email(): string | null;
+        forgotPassword(email: string, options?: { redirectUrl?: string | null; redirect_url?: string | null } | string | null): Promise<{ sent: boolean; expires_in_minutes: number }>;
+        generatePasswordReset(email: string, options?: { redirectUrl?: string | null; redirect_url?: string | null } | string | null): Promise<{ generated: boolean; email: string; code: string | null; token: string | null; reset_url: string | null; expires_at: string | null; expires_in_minutes: number }>;
+        verifyPasswordReset(params: { email?: string | null; code?: string | null; token?: string | null }): Promise<{ valid: boolean; email: string; expires_at: string | null }>;
+        resetPassword(params: { email?: string | null; code?: string | null; token?: string | null; newPassword?: string; new_password?: string; signIn?: boolean; sign_in?: boolean }): Promise<{ reset: boolean; user: { id: string; email: string; auth_method: string; created_at: string | null }; token: string | null }>;
+    };
+    readonly database: {
+        collection(name: string): ZenbaseCollectionBuilder;
+        listCollections(): Promise<Array<{ name: string; count: number }>>;
+    };
+    readonly storage: {
+        upload(path: string, contents: string, mimeType?: string): Promise<{ id: string; url: string; path: string; original_name: string; size: number }>;
+        put(path: string, contents: string, mimeType?: string): Promise<{ id: string; url: string; path: string; original_name: string; size: number }>;
+        list(folder?: string | null): Promise<Array<Record<string, any>>>;
+        delete(fileIdOrPath: string): Promise<boolean>;
+    };
+    readonly mail: {
+        send(options: { to: string | string[]; subject: string; html?: string; text?: string; cc?: string | string[]; bcc?: string | string[]; reply_to?: string; from_name?: string }): Promise<{ sent: boolean; queued: boolean; to: string[]; subject: string }>;
+        queue(options: { to: string | string[]; subject: string; html?: string; text?: string; cc?: string | string[]; bcc?: string | string[]; reply_to?: string; from_name?: string }): Promise<{ sent: boolean; queued: boolean; to: string[]; subject: string }>;
+    };
+    readonly http: ZenbaseHttpClient;
+    readonly realtime: {
+        broadcast(channel: string, event: string, payload?: Record<string, any>): Promise<boolean>;
+    };
+    readonly push: {
+        send(options: Record<string, any>): Promise<Record<string, any>>;
+        sendToToken(token: string, title: string, body: string, data?: Record<string, any>): Promise<Record<string, any>>;
+        sendToTopic(topic: string, title: string, body: string, data?: Record<string, any>): Promise<Record<string, any>>;
+        sendToUser(userId: string, title: string, body: string, data?: Record<string, any>): Promise<Record<string, any>>;
+    };
+}
+`;
+
+            let extraLibDisposable: monaco.IDisposable | null = null;
+            try {
+                type TsNamespace = {
+                    javascriptDefaults?: {
+                        setCompilerOptions?: (options: unknown) => void;
+                        addExtraLib?: (
+                            content: string,
+                            filePath?: string,
+                        ) => monaco.IDisposable;
+                    };
+                };
+
+                const tsNamespace =
+                    (monaco as unknown as { typescript?: TsNamespace })
+                        ?.typescript ??
+                    (
+                        monaco.languages as unknown as {
+                            typescript?: TsNamespace;
+                        }
+                    )?.typescript;
+
+                tsNamespace?.javascriptDefaults?.setCompilerOptions?.({
+                    allowNonTsExtensions: true,
+                    allowJs: true,
+                    checkJs: false,
+                    target: 99,
+                });
+
+                extraLibDisposable =
+                    tsNamespace?.javascriptDefaults?.addExtraLib?.(
+                        zenbaseJsDts,
+                        `ts:zenbase-functions-${safeEditorId}.d.ts`,
+                    ) ?? null;
+            } catch {
+                // Ignore if javascriptDefaults is unavailable
+            }
+
+            const completionDisposable =
+                monaco.languages.registerCompletionItemProvider('javascript', {
+                    triggerCharacters: ['.'],
+                    provideCompletionItems: (model, position) => {
+                        const lineUntilPos = model.getValueInRange({
+                            startLineNumber: position.lineNumber,
+                            startColumn: 1,
+                            endLineNumber: position.lineNumber,
+                            endColumn: position.column,
+                        });
+                        const word = model.getWordUntilPosition(position);
+                        const range: monaco.IRange = {
+                            startLineNumber: position.lineNumber,
+                            endLineNumber: position.lineNumber,
+                            startColumn: word.startColumn,
+                            endColumn: word.endColumn,
+                        };
+
+                        if (lineUntilPos.endsWith('context.env.')) {
+                            return {
+                                suggestions: envKeys.map((key) => ({
+                                    label: key,
+                                    kind: monaco.languages.CompletionItemKind
+                                        .Constant,
+                                    detail: "Variable d'environnement configurée",
+                                    documentation: `Accède à la variable d'environnement secrète « ${key} ».`,
+                                    insertText: key,
+                                    range,
+                                })),
+                            };
+                        }
+
+                        if (lineUntilPos.endsWith('context.')) {
+                            const props = [
+                                [
+                                    'database',
+                                    'Base NoSQL SQLite (collection, listCollections)',
+                                ],
+                                [
+                                    'storage',
+                                    'Stockage fichiers (upload, put, list, delete)',
+                                ],
+                                [
+                                    'auth',
+                                    'Auth & reset mot de passe (check, user, id, email, forgotPassword, generatePasswordReset, verifyPasswordReset, resetPassword)',
+                                ],
+                                ['env', "Variables d'environnement secrètes"],
+                                [
+                                    'mail',
+                                    'Envoi e-mails transactionnels (send, queue)',
+                                ],
+                                [
+                                    'http',
+                                    'Client HTTPS anti-SSRF (get, post, withToken, ...)',
+                                ],
+                                [
+                                    'realtime',
+                                    'Diffusion temps réel (broadcast)',
+                                ],
+                                [
+                                    'push',
+                                    'Notifications Push (send, sendToToken, sendToTopic, sendToUser)',
+                                ],
+                            ];
+                            return {
+                                suggestions: props.map(([label, detail]) => ({
+                                    label,
+                                    kind: monaco.languages.CompletionItemKind
+                                        .Property,
+                                    detail,
+                                    insertText: label,
+                                    range,
+                                })),
+                            };
+                        }
+
+                        if (lineUntilPos.endsWith('context.database.')) {
+                            return {
+                                suggestions: [
+                                    {
+                                        label: 'collection',
+                                        kind: monaco.languages
+                                            .CompletionItemKind.Method,
+                                        detail: 'Sélectionner une collection NoSQL',
+                                        insertText: "collection('${1:items}')",
+                                        insertTextRules:
+                                            monaco.languages
+                                                .CompletionItemInsertTextRule
+                                                .InsertAsSnippet,
+                                        range,
+                                    },
+                                    {
+                                        label: 'listCollections',
+                                        kind: monaco.languages
+                                            .CompletionItemKind.Method,
+                                        detail: 'Lister les collections (Promise)',
+                                        insertText: 'listCollections()',
+                                        range,
+                                    },
+                                ],
+                            };
+                        }
+
+                        if (lineUntilPos.endsWith('context.auth.')) {
+                            return {
+                                suggestions: [
+                                    [
+                                        'check()',
+                                        'Vérifie si un utilisateur est authentifié (sync)',
+                                    ],
+                                    [
+                                        'user()',
+                                        'Retourne le profil utilisateur connecté (sync)',
+                                    ],
+                                    [
+                                        'id()',
+                                        'Retourne l’ID utilisateur ou null (sync)',
+                                    ],
+                                    [
+                                        'email()',
+                                        'Retourne l’e-mail utilisateur ou null (sync)',
+                                    ],
+                                    [
+                                        "forgotPassword('${1:client@exemple.com}')",
+                                        'Envoie l’e-mail Zenbase de reset mot de passe (Promise)',
+                                    ],
+                                    [
+                                        "generatePasswordReset('${1:client@exemple.com}', { redirectUrl: '${2:https://app.exemple.com/reset}' })",
+                                        'Génère code/token/reset_url sans e-mail par défaut (Promise)',
+                                    ],
+                                    [
+                                        "verifyPasswordReset({ email: '${1:client@exemple.com}', code: '${2:123456}' })",
+                                        'Pré-valide un code ou jeton de reset sans le consommer (Promise)',
+                                    ],
+                                    [
+                                        "resetPassword({ email: '${1:client@exemple.com}', code: '${2:123456}', newPassword: '${3:NouveauMotDePasse123!}' })",
+                                        'Applique le nouveau mot de passe et révoque les anciennes sessions (Promise)',
+                                    ],
+                                ].map(([insertText, detail]) => ({
+                                    label: insertText.split('(')[0],
+                                    kind: monaco.languages.CompletionItemKind
+                                        .Method,
+                                    detail,
+                                    insertText,
+                                    insertTextRules: insertText.includes('${')
+                                        ? monaco.languages
+                                              .CompletionItemInsertTextRule
+                                              .InsertAsSnippet
+                                        : undefined,
+                                    range,
+                                })),
+                            };
+                        }
+
+                        if (lineUntilPos.endsWith('event.')) {
+                            return {
+                                suggestions: [
+                                    {
+                                        label: 'payload',
+                                        kind: monaco.languages
+                                            .CompletionItemKind.Property,
+                                        detail: 'Corps JSON transmis lors de l’invocation',
+                                        insertText: 'payload',
+                                        range,
+                                    },
+                                    {
+                                        label: 'headers',
+                                        kind: monaco.languages
+                                            .CompletionItemKind.Property,
+                                        detail: 'En-têtes HTTP de la requête',
+                                        insertText: 'headers',
+                                        range,
+                                    },
+                                ],
+                            };
+                        }
+
+                        return { suggestions: [] };
+                    },
+                });
+
+            disposableRef.current = {
+                dispose() {
+                    completionDisposable.dispose();
+                    extraLibDisposable?.dispose();
+                },
+            };
         }
 
         return () => {
@@ -915,7 +1264,7 @@ export function MonacoCodeEditor({
             } ${className}`}
         >
             <Editor
-                key={editorId}
+                key={`${editorId}-${language}`}
                 path={modelPath}
                 height={height}
                 language={language}

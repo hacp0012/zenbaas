@@ -4,8 +4,11 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -31,6 +34,7 @@ class FortifyServiceProvider extends ServiceProvider
     {
         $this->configureActions();
         $this->configureViews();
+        $this->configureMailTemplates();
         $this->configureRateLimiting();
     }
 
@@ -74,6 +78,52 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/two-factor-challenge'));
 
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/confirm-password'));
+    }
+
+    /**
+     * Configure branded Zenbase Blade templates for Fortify authentication emails.
+     */
+    private function configureMailTemplates(): void
+    {
+        VerifyEmail::toMailUsing(function (object $notifiable, string $url): MailMessage {
+            $userName = isset($notifiable->name) && is_string($notifiable->name) && trim($notifiable->name) !== ''
+                ? trim($notifiable->name)
+                : 'Utilisateur';
+            $expireMinutes = (int) config('auth.verification.expire', 60);
+
+            return (new MailMessage)
+                ->subject('Vérifiez votre adresse e-mail — Zenbase')
+                ->view('emails.verify-email', [
+                    'userName' => $userName,
+                    'verificationUrl' => $url,
+                    'expireMinutes' => $expireMinutes,
+                ]);
+        });
+
+        ResetPassword::toMailUsing(function (object $notifiable, string $token): MailMessage {
+            $userName = isset($notifiable->name) && is_string($notifiable->name) && trim($notifiable->name) !== ''
+                ? trim($notifiable->name)
+                : 'Utilisateur';
+            $email = method_exists($notifiable, 'getEmailForPasswordReset')
+                ? (string) $notifiable->getEmailForPasswordReset()
+                : (isset($notifiable->email) && is_string($notifiable->email) ? $notifiable->email : '');
+
+            $resetUrl = route('password.reset', [
+                'token' => $token,
+                'email' => $email,
+            ]);
+
+            $broker = (string) config('auth.defaults.passwords', 'users');
+            $expireMinutes = (int) config("auth.passwords.{$broker}.expire", 60);
+
+            return (new MailMessage)
+                ->subject('Réinitialisation de votre mot de passe — Zenbase')
+                ->view('emails.reset-password', [
+                    'userName' => $userName,
+                    'resetUrl' => $resetUrl,
+                    'expireMinutes' => $expireMinutes,
+                ]);
+        });
     }
 
     /**

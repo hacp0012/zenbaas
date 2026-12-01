@@ -6,69 +6,21 @@ use App\Models\App;
 use App\Models\AppLog;
 use App\Modules\Auth\Models\TenantUser;
 use App\Modules\Database\Engines\NoSqlDatabaseEngine;
+use App\Modules\Functions\Contracts\FunctionRuntimeInterface;
 use App\Modules\Functions\Models\AppFunction;
 use App\Modules\Push\Services\PushService;
 use App\Modules\Realtime\Services\RealtimePublisherService;
 use App\Modules\Storage\Services\StorageManagerService;
 use App\Services\AppLogService;
 use App\Services\TenantManagerService;
-use Closure;
 use InvalidArgumentException;
 use Throwable;
 
 class FunctionRunnerService
 {
-    /**
-     * List of forbidden PHP functions and keywords in user-provided serverless functions.
-     *
-     * @var array<int, string>
-     */
-    private const FORBIDDEN_IDENTIFIERS = [
-        'exec',
-        'shell_exec',
-        'system',
-        'passthru',
-        'proc_open',
-        'popen',
-        'pcntl_exec',
-        'pcntl_fork',
-        'eval',
-        'assert',
-        'create_function',
-        'include',
-        'include_once',
-        'require',
-        'require_once',
-        'file_get_contents',
-        'file_put_contents',
-        'fopen',
-        'fwrite',
-        'unlink',
-        'rmdir',
-        'mkdir',
-        'chmod',
-        'chown',
-        'symlink',
-        'link',
-        'fsockopen',
-        'pfsockopen',
-        'stream_socket_client',
-        'stream_socket_server',
-        'curl_exec',
-        'curl_multi_exec',
-        'dl',
-        'phpinfo',
-        'getenv',
-        'putenv',
-        'ini_set',
-        'ini_alter',
-        'apache_setenv',
-        'posix_kill',
-        'posix_mkfifo',
-        'posix_setpgid',
-        'posix_setsid',
-        'posix_setuid',
-    ];
+    private PhpFunctionRuntime $phpRuntime;
+
+    private JsFunctionRuntime $jsRuntime;
 
     public function __construct(
         public TenantManagerService $tenantManager,
@@ -77,54 +29,49 @@ class FunctionRunnerService
         public AppLogService $appLogService,
         public ?RealtimePublisherService $realtimePublisher = null,
         public ?PushService $pushService = null,
-    ) {}
-
-    /**
-     * Validate user-submitted PHP function code against the sandbox security rules.
-     *
-     * @throws InvalidArgumentException
-     */
-    public function validateCode(string $code): void
-    {
-        $trimmed = trim($code);
-
-        if ($trimmed === '') {
-            throw new InvalidArgumentException('Le code de la fonction ne peut pas être vide.');
-        }
-
-        if (str_contains($trimmed, '`')) {
-            throw new InvalidArgumentException('L\'opérateur backtick (`) est interdit dans les Web Functions.');
-        }
-
-        $source = str_starts_with($trimmed, '<?php') ? $trimmed : "<?php\n".$trimmed;
-        $tokens = @token_get_all($source);
-
-        $forbiddenLookup = array_flip(self::FORBIDDEN_IDENTIFIERS);
-
-        foreach ($tokens as $token) {
-            if (! is_array($token)) {
-                continue;
-            }
-
-            [$id, $text] = $token;
-            $lower = strtolower($text);
-
-            if (in_array($id, [T_EVAL, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EXIT], true)) {
-                throw new InvalidArgumentException("Instruction PHP interdite dans le sandbox : [{$text}].");
-            }
-
-            if ($id === T_STRING && isset($forbiddenLookup[$lower])) {
-                throw new InvalidArgumentException("Fonction PHP interdite dans le sandbox : [{$text}()].");
-            }
-        }
-
-        if (! str_contains($trimmed, 'function')) {
-            throw new InvalidArgumentException('Le script doit retourner une fonction anonyme : return function($event, $context) { ... };');
-        }
+        ?PhpFunctionRuntime $phpRuntime = null,
+        ?JsFunctionRuntime $jsRuntime = null,
+    ) {
+        $this->phpRuntime = $phpRuntime ?? new PhpFunctionRuntime;
+        $this->jsRuntime = $jsRuntime ?? new JsFunctionRuntime;
     }
 
     /**
-     * Execute a serverless PHP function inside the isolated tenant context and record execution logs.
+     * Resolve the runtime driver for a given runtime identifier ('php' or 'js').
+     *
+     * @throws InvalidArgumentException
+     */
+    public function resolveRuntime(?string $runtime): FunctionRuntimeInterface
+    {
+        $normalized = strtolower(trim($runtime ?? AppFunction::RUNTIME_PHP));
+
+        return match ($normalized) {
+            '', AppFunction::RUNTIME_PHP => $this->phpRuntime,
+            AppFunction::RUNTIME_JS => $this->jsRuntime,
+            default => throw new InvalidArgumentException("Runtime de Web Function non supporté : [{$normalized}]."),
+        };
+    }
+
+    /**
+     * Determine whether the Node.js JavaScript Web Functions runner is configured.
+     */
+    public function isJsRuntimeConfigured(): bool
+    {
+        return $this->jsRuntime->isConfigured();
+    }
+
+    /**
+     * Validate user-submitted function code against the sandbox rules for its runtime.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function validateCode(string $code, string $runtime = AppFunction::RUNTIME_PHP): void
+    {
+        $this->resolveRuntime($runtime)->validateCode($code);
+    }
+
+    /**
+     * Execute a serverless Web Function (PHP or JavaScript) inside the isolated tenant context and record execution logs.
      *
      * @param  array<string, mixed>  $payload
      * @param  array<string, mixed>  $headers
@@ -150,10 +97,10 @@ class FunctionRunnerService
         }
 
         $startTime = microtime(true);
-        $previousTimeLimit = (int) ini_get('max_execution_time');
 
         try {
-            $this->validateCode($function->code);
+            $runtime = $this->resolveRuntime($function->runtime);
+            $runtime->validateCode($function->code);
             $this->tenantManager->connect($app);
 
             $globalEnv = is_array($app->settings['env_variables'] ?? null)
@@ -177,46 +124,40 @@ class FunctionRunnerService
                 'headers' => $headers,
             ];
 
-            $closure = $this->compileClosure($function->code);
+            $result = $runtime->execute($app, $function, $event, $context);
 
-            @set_time_limit(5);
-            ob_start();
-            $rawResult = $closure($event, $context);
-            $stdout = ob_get_clean() ?: '';
+            $status = $result['status'];
+            $responseData = $result['data'];
+            $stdout = $result['stdout'];
+            $error = $result['error'];
+            $durationMs = $result['duration_ms'];
 
-            $durationMs = round((microtime(true) - $startTime) * 1000, 2);
-
-            $status = 200;
-            $responseData = $rawResult;
-
-            if (is_array($rawResult) && isset($rawResult['status']) && is_numeric($rawResult['status']) && array_key_exists('data', $rawResult)) {
-                $status = (int) $rawResult['status'];
-                $responseData = $rawResult['data'];
+            $outputText = null;
+            if ($error === null) {
+                $outputText = $stdout !== null && $stdout !== ''
+                    ? $stdout
+                    : (json_encode($responseData, JSON_UNESCAPED_UNICODE) ?: null);
+            } elseif ($stdout !== null && $stdout !== '') {
+                $outputText = $stdout;
             }
-
-            $outputText = $stdout !== '' ? $stdout : json_encode($responseData, JSON_UNESCAPED_UNICODE);
 
             $this->appendLog($function, [
                 'timestamp' => now()->toIso8601String(),
                 'status' => $status,
                 'duration_ms' => $durationMs,
                 'output' => $outputText,
-                'error' => null,
+                'error' => $error,
             ]);
 
-            $this->recordUnifiedLog($app, $function, $status, $durationMs, is_string($outputText) ? $outputText : null, null);
+            $this->recordUnifiedLog($app, $function, $status, $durationMs, $outputText, $error);
 
             return [
                 'status' => $status,
                 'data' => $responseData,
-                'error' => null,
+                'error' => $error,
                 'duration_ms' => $durationMs,
             ];
         } catch (Throwable $e) {
-            if (ob_get_level() > 0) {
-                @ob_end_clean();
-            }
-
             $durationMs = round((microtime(true) - $startTime) * 1000, 2);
 
             $this->appendLog($function, [
@@ -235,37 +176,7 @@ class FunctionRunnerService
                 'error' => $e->getMessage(),
                 'duration_ms' => $durationMs,
             ];
-        } finally {
-            @set_time_limit($previousTimeLimit);
         }
-    }
-
-    /**
-     * Compile the validated PHP closure string into an executable Closure.
-     */
-    private function compileClosure(string $code): Closure
-    {
-        $cleanCode = preg_replace('/^\s*<\?php\b/i', '', trim($code)) ?? trim($code);
-
-        if (! str_starts_with(ltrim($cleanCode), 'return')) {
-            $cleanCode = 'return '.$cleanCode;
-        }
-
-        if (! str_ends_with(rtrim($cleanCode), ';')) {
-            $cleanCode .= ';';
-        }
-
-        $loader = static function () use ($cleanCode): mixed {
-            return eval($cleanCode);
-        };
-
-        $closure = $loader();
-
-        if (! $closure instanceof Closure) {
-            throw new InvalidArgumentException('Le code doit retourner une Closure valide : return function($event, $context) { ... };');
-        }
-
-        return $closure;
     }
 
     /**
@@ -275,6 +186,15 @@ class FunctionRunnerService
      */
     private function appendLog(AppFunction $function, array $entry): void
     {
+        $status = is_int($entry['status'] ?? null) ? $entry['status'] : 200;
+        $level = $status >= 500
+            ? AppLog::LEVEL_ERROR
+            : ($status >= 400 ? AppLog::LEVEL_WARNING : AppLog::LEVEL_INFO);
+
+        if (! $this->appLogService->shouldRecord(AppLog::SOURCE_FUNCTIONS, $level)) {
+            return;
+        }
+
         $logs = is_array($function->logs) ? $function->logs : [];
         array_unshift($logs, $entry);
         $function->update([
@@ -308,6 +228,7 @@ class FunctionRunnerService
         $context = [
             'function_id' => $function->id,
             'function_name' => $function->name,
+            'runtime' => $function->runtime ?: AppFunction::RUNTIME_PHP,
             'trigger' => $trigger,
         ];
 

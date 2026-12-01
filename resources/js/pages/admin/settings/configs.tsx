@@ -22,6 +22,10 @@ import {
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { updateConfigs } from '@/actions/App/Http/Controllers/Admin/AdminSettingsController';
+import {
+    AdminLoggingControls,
+    type GranularLoggingSettings,
+} from '@/components/admin-logging-controls';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -56,7 +60,7 @@ type PlatformConfigs = {
     default_push_allow_secret_key_send: boolean;
     default_push_vapid_subject: string;
     support_email: string | null;
-};
+} & GranularLoggingSettings;
 
 type RateLimitPresetValues = {
     default_api_rate_limit: number;
@@ -276,6 +280,16 @@ export default function AdminSettingsConfigs({
             configs.default_push_allow_secret_key_send,
         default_push_vapid_subject: configs.default_push_vapid_subject,
         support_email: configs.support_email ?? '',
+        log_api_requests: configs.log_api_requests,
+        log_auth_events: configs.log_auth_events,
+        log_storage_events: configs.log_storage_events,
+        log_function_executions: configs.log_function_executions,
+        log_mcp_requests: configs.log_mcp_requests,
+        log_level_info: configs.log_level_info,
+        log_level_warning: configs.log_level_warning,
+        log_level_error: configs.log_level_error,
+        log_system_enabled: configs.log_system_enabled,
+        log_system_level: configs.log_system_level,
     });
 
     function handleSave(e: FormEvent) {
@@ -1201,7 +1215,53 @@ export default function AdminSettingsConfigs({
                         </div>
                     </section>
 
-                    {/* Section 7: Support & Contact E-mail */}
+                    {/* Section 7: Granular Logging & Performance */}
+                    <section id="logging" className="space-y-4">
+                        <div className="pb-1">
+                            <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                                Journalisation granulaire &amp; Performances
+                            </h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                Activez ou désactivez individuellement chaque
+                                type de log (système, requêtes API, erreurs,
+                                activité) pour réduire les écritures en base et
+                                sur disque.
+                            </p>
+                        </div>
+
+                        <AdminLoggingControls
+                            values={{
+                                log_api_requests: form.data.log_api_requests,
+                                log_auth_events: form.data.log_auth_events,
+                                log_storage_events:
+                                    form.data.log_storage_events,
+                                log_function_executions:
+                                    form.data.log_function_executions,
+                                log_mcp_requests: form.data.log_mcp_requests,
+                                log_level_info: form.data.log_level_info,
+                                log_level_warning: form.data.log_level_warning,
+                                log_level_error: form.data.log_level_error,
+                                log_system_enabled:
+                                    form.data.log_system_enabled,
+                                log_system_level: form.data.log_system_level,
+                            }}
+                            onChange={(key, value) =>
+                                form.setData((prev) => ({
+                                    ...prev,
+                                    [key]: value,
+                                }))
+                            }
+                            onApplyPreset={(preset) =>
+                                form.setData((prev) => ({
+                                    ...prev,
+                                    ...preset,
+                                }))
+                            }
+                            idPrefix="cfg-log"
+                        />
+                    </section>
+
+                    {/* Section 8: Support & Contact E-mail */}
                     <section className="space-y-2">
                         <div className="pb-1">
                             <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">

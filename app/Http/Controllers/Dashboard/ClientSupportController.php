@@ -9,6 +9,7 @@ use App\Models\PlatformSetting;
 use App\Models\SupportMessage;
 use App\Models\SupportMessageReply;
 use App\Models\User;
+use App\Services\DashboardRealtimeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -19,6 +20,10 @@ use Throwable;
 
 class ClientSupportController extends Controller
 {
+    public function __construct(
+        public DashboardRealtimeService $dashboardRealtime,
+    ) {}
+
     /**
      * Display the client support center, email contact form, and internal messaging threads.
      */
@@ -154,6 +159,9 @@ class ClientSupportController extends Controller
             'client_read_at' => now(),
         ]);
 
+        $this->dashboardRealtime->notifySupportUpdated($user->id, $message->id, 'created');
+        $this->dashboardRealtime->notifyAdminSupervision('support.created', ['message_id' => $message->id]);
+
         if ($wantsEmail && $supportEmail !== null) {
             try {
                 Mail::to($supportEmail)->send(new SupportMessageMail(
@@ -212,6 +220,9 @@ class ClientSupportController extends Controller
             'admin_read_at' => null,
             'client_read_at' => now(),
         ])->save();
+
+        $this->dashboardRealtime->notifySupportUpdated($user->id, $supportMessage->id, 'client_reply');
+        $this->dashboardRealtime->notifyAdminSupervision('support.reply', ['message_id' => $supportMessage->id]);
 
         return redirect()
             ->route('dashboard.support.index', ['message' => $supportMessage->id])

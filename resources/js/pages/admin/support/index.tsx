@@ -23,6 +23,7 @@ import {
     updateSupportEmail,
 } from '@/actions/App/Http/Controllers/Admin/AdminSupportController';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
+import { LiveStatusBadge } from '@/components/live-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -42,6 +43,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useLiveSync } from '@/hooks/use-live-sync';
 
 type AdminMessageItem = {
     id: number;
@@ -157,6 +159,16 @@ export default function AdminSupportIndex({
 }) {
     const [searchInput, setSearchInput] = useState(filters.search);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [liveEnabled, setLiveEnabled] = useState(true);
+
+    const liveSync = useLiveSync({
+        enabled: liveEnabled,
+        tokenUrl: '/admin/realtime/token',
+        channels: ['broadcast:support'],
+        onlyProps: ['messages', 'activeMessage', 'stats'],
+        throttleMs: 400,
+        fallbackPollMs: 15000,
+    });
 
     const emailForm = useForm({
         support_email: supportEmail ?? '',
@@ -263,9 +275,18 @@ export default function AdminSupportIndex({
                 {/* Header */}
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <span className="text-xs font-semibold tracking-wider text-emerald-600 uppercase dark:text-emerald-400">
-                            Supervision &amp; Support Client
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-semibold tracking-wider text-emerald-600 uppercase dark:text-emerald-400">
+                                Supervision &amp; Support Client
+                            </span>
+                            <LiveStatusBadge
+                                enabled={liveEnabled}
+                                status={liveSync.status}
+                                lastUpdatedAt={liveSync.lastUpdatedAt}
+                                isReloading={liveSync.isReloading}
+                                onToggle={() => setLiveEnabled((prev) => !prev)}
+                            />
+                        </div>
                         <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold tracking-tight">
                             <Inbox className="size-6 text-emerald-600 dark:text-emerald-400" />
                             Messagerie interne &amp; Support

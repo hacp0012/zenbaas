@@ -260,7 +260,7 @@ export function ClientAppSidebar() {
         {
             type: 'collapsible',
             key: 'functions',
-            title: 'Web Functions PHP',
+            title: 'Web Functions',
             icon: Cpu,
             isActive: isFunctionsSectionActive,
             subItems: [
@@ -274,7 +274,7 @@ export function ClientAppSidebar() {
                     badge: app.functions_count ?? app.functions?.length ?? 0,
                 },
                 {
-                    title: 'Éditeur PHP (IDE)',
+                    title: 'Éditeur (IDE)',
                     href: `${baseAppUrl}/functions/editor`,
                     icon: TerminalSquare,
                     isActive: currentUrl.startsWith(

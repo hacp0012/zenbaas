@@ -79,7 +79,8 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
                         <p className="text-sm text-muted-foreground">
                             Chaque application dispose de sa propre base SQLite
                             orientée documents (JSON1), de ses clés API, de son
-                            stockage isolé et de ses Web Functions PHP.
+                            stockage isolé et de ses Web Functions (JS &amp;
+                            PHP).
                         </p>
                     </div>
                     {!isAdmin && (

@@ -5,6 +5,7 @@ namespace App\Modules\Push\Services;
 use App\Models\App;
 use App\Modules\Auth\Models\TenantUser;
 use App\Modules\Realtime\Services\RealtimePublisherService;
+use App\Services\DashboardRealtimeService;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -155,6 +156,14 @@ class PushService
             ->all();
 
         $device = $db->table('push_devices')->where('id', $deviceId)->first();
+
+        app(DashboardRealtimeService::class)->notifyAppDashboard(
+            app: $app,
+            topic: 'push',
+            event: 'device.registered',
+            payload: ['platform' => $platform],
+            throttleSeconds: 1,
+        );
 
         return [
             'device_id' => $deviceId,
@@ -545,6 +554,14 @@ class PushService
         $dispatchedWebPush = count($webPushSentIds);
         $failed = count($failedMap);
         $queued = max(0, $targeted - $deliveredLive - $dispatchedWebPush - $failed);
+
+        app(DashboardRealtimeService::class)->notifyAppDashboard(
+            app: $app,
+            topic: 'push',
+            event: 'message.sent',
+            payload: ['batch_id' => $batchId, 'targeted' => $targeted],
+            throttleSeconds: 1,
+        );
 
         return [
             'batch_id' => $batchId,

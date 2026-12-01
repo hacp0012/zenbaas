@@ -18,6 +18,7 @@ use App\Http\Controllers\Dashboard\AppStorageController;
 use App\Http\Controllers\Dashboard\AppTenantUserController;
 use App\Http\Controllers\Dashboard\ClientAppController;
 use App\Http\Controllers\Dashboard\ClientSupportController;
+use App\Http\Controllers\Dashboard\DashboardRealtimeController;
 use App\Http\Controllers\DocsController;
 use App\Models\PlatformSetting;
 use Illuminate\Http\Request;
@@ -50,8 +51,11 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
 
     Route::prefix('dashboard')->name('dashboard.')->group(function (): void {
         Route::get('stubs/zenbase-stubs.php', [AppFunctionController::class, 'downloadStubs'])->name('stubs.download');
+        Route::get('stubs/zenbase-functions.d.ts', [AppFunctionController::class, 'downloadJsStubs'])->name('stubs.js.download');
         Route::get('skills/zenbase-skills.zip', [AppMcpController::class, 'downloadSkillsBundle'])->name('skills.bundle');
         Route::get('skills/{skill}/SKILL.md', [AppMcpController::class, 'downloadSkill'])->name('skills.download');
+
+        Route::post('realtime/token', [DashboardRealtimeController::class, 'issueUserToken'])->name('realtime.token');
 
         Route::get('support', [ClientSupportController::class, 'index'])->name('support.index');
         Route::post('support', [ClientSupportController::class, 'store'])->name('support.store');
@@ -77,6 +81,7 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
         Route::get('apps/{app}/realtime', [ClientAppController::class, 'realtime'])->name('apps.realtime');
         Route::put('apps/{app}/realtime', [AppRealtimeController::class, 'update'])->name('apps.realtime.update');
         Route::post('apps/{app}/realtime/token', [AppRealtimeController::class, 'issueInspectorToken'])->name('apps.realtime.token');
+        Route::post('apps/{app}/dashboard-realtime/token', [DashboardRealtimeController::class, 'issueAppToken'])->name('apps.dashboard_realtime.token');
         Route::post('apps/{app}/realtime/broadcast', [AppRealtimeController::class, 'sendTestBroadcast'])->name('apps.realtime.broadcast');
         Route::get('apps/{app}/push', [ClientAppController::class, 'push'])->name('apps.push');
         Route::put('apps/{app}/push', [AppPushController::class, 'update'])->name('apps.push.update');
@@ -130,6 +135,7 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
 
     Route::prefix('admin')->name('admin.')->middleware('admin')->group(function (): void {
         Route::get('dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+        Route::post('realtime/token', [DashboardRealtimeController::class, 'issueAdminToken'])->name('realtime.token');
         Route::get('users', [AdminUserController::class, 'index'])->name('users.index');
         Route::post('users', [AdminUserController::class, 'store'])->name('users.store');
         Route::put('users/{user}', [AdminUserController::class, 'update'])->name('users.update');
@@ -139,6 +145,7 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
 
         Route::get('settings/configs', [AdminSettingsController::class, 'configs'])->name('settings.configs');
         Route::put('settings/configs', [AdminSettingsController::class, 'updateConfigs'])->name('settings.configs.update');
+        Route::put('settings/logging', [AdminSettingsController::class, 'updateLogging'])->name('settings.logging.update');
         Route::get('settings/storage', [AdminSettingsController::class, 'storage'])->name('settings.storage');
         Route::put('settings/storage', [AdminSettingsController::class, 'updateStorage'])->name('settings.storage.update');
 

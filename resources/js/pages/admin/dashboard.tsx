@@ -15,11 +15,13 @@ import {
     Smartphone,
     Users,
 } from 'lucide-react';
+import { useState } from 'react';
 import {
     DonutChart,
     HorizontalBarChart,
     VerticalBarChart,
 } from '@/components/admin-charts';
+import { LiveStatusBadge } from '@/components/live-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,6 +31,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { useLiveSync } from '@/hooks/use-live-sync';
 
 type AdminStats = {
     total_users: number;
@@ -113,6 +116,17 @@ export default function AdminDashboard({
     charts: AdminDashboardCharts;
     systemHealth: SystemHealth;
 }) {
+    const [liveEnabled, setLiveEnabled] = useState(false);
+
+    const liveSync = useLiveSync({
+        enabled: liveEnabled,
+        tokenUrl: '/admin/realtime/token',
+        channels: ['broadcast:supervision', 'broadcast:support'],
+        onlyProps: ['stats', 'systemHealth'],
+        throttleMs: 5000,
+        fallbackPollMs: 30000,
+    });
+
     const globalStoragePct =
         stats.global_max_storage_bytes && stats.global_max_storage_bytes > 0
             ? Math.min(
@@ -147,6 +161,13 @@ export default function AdminDashboard({
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                        <LiveStatusBadge
+                            enabled={liveEnabled}
+                            status={liveSync.status}
+                            lastUpdatedAt={liveSync.lastUpdatedAt}
+                            isReloading={liveSync.isReloading}
+                            onToggle={() => setLiveEnabled((prev) => !prev)}
+                        />
                         <Button asChild variant="outline" size="sm">
                             <Link href="/admin/settings/configs">
                                 <SlidersHorizontal className="mr-1.5 size-3.5" />

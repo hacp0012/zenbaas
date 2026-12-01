@@ -171,6 +171,134 @@ class AuthModule {
     return response;
   }
 
+  /// Sends a password reset email containing a 6-digit code and (optionally)
+  /// a clickable reset link when [redirectUrl] is provided.
+  Future<ZenbaseForgotPasswordResult> forgotPassword(
+    String email, {
+    String? redirectUrl,
+  }) async {
+    final response = await _http.request<Map<String, dynamic>>(
+      'POST',
+      '/auth/forgot-password',
+      body: {
+        'email': email,
+        if (redirectUrl != null && redirectUrl.trim().isNotEmpty)
+          'redirect_url': redirectUrl.trim(),
+      },
+      parser: (raw) => Map<String, dynamic>.from(raw as Map),
+    );
+
+    if (response.hasError) {
+      return ZenbaseForgotPasswordResult(
+        sent: false,
+        error: response.error,
+        statusCode: response.statusCode,
+      );
+    }
+
+    final data = response.data ?? const <String, dynamic>{};
+    return ZenbaseForgotPasswordResult(
+      sent: data['sent'] == true,
+      expiresInMinutes: (data['expires_in_minutes'] as num?)?.toInt(),
+      statusCode: response.statusCode,
+    );
+  }
+
+  /// Verifies whether a 6-digit [code] (with [email]) or a reset link [token]
+  /// is currently valid without consuming it.
+  Future<ZenbaseVerifyPasswordResetResult> verifyPasswordReset({
+    String? email,
+    String? code,
+    String? token,
+  }) async {
+    final response = await _http.request<Map<String, dynamic>>(
+      'POST',
+      '/auth/reset-password/verify',
+      body: {
+        if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+        if (code != null && code.trim().isNotEmpty) 'code': code.trim(),
+        if (token != null && token.trim().isNotEmpty) 'token': token.trim(),
+      },
+      parser: (raw) => Map<String, dynamic>.from(raw as Map),
+    );
+
+    if (response.hasError) {
+      return ZenbaseVerifyPasswordResetResult(
+        valid: false,
+        error: response.error,
+        statusCode: response.statusCode,
+      );
+    }
+
+    final data = response.data ?? const <String, dynamic>{};
+    return ZenbaseVerifyPasswordResetResult(
+      valid: data['valid'] == true,
+      email: data['email'] as String?,
+      expiresAt: data['expires_at'] as String?,
+      statusCode: response.statusCode,
+    );
+  }
+
+  /// Resets the user's password using either [email] + 6-digit [code] or a
+  /// reset link [token]. When [signIn] is `true` (default), opens and persists
+  /// a fresh authenticated session automatically.
+  Future<ZenbaseResetPasswordResult> resetPassword({
+    String? email,
+    String? code,
+    String? token,
+    required String newPassword,
+    bool signIn = true,
+  }) async {
+    final response = await _http.request<Map<String, dynamic>>(
+      'POST',
+      '/auth/reset-password',
+      body: {
+        if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+        if (code != null && code.trim().isNotEmpty) 'code': code.trim(),
+        if (token != null && token.trim().isNotEmpty) 'token': token.trim(),
+        'new_password': newPassword,
+        'sign_in': signIn,
+      },
+      parser: (raw) => Map<String, dynamic>.from(raw as Map),
+    );
+
+    if (response.hasError) {
+      return ZenbaseResetPasswordResult(
+        reset: false,
+        error: response.error,
+        statusCode: response.statusCode,
+      );
+    }
+
+    final data = response.data ?? const <String, dynamic>{};
+    final resetOk = data['reset'] == true;
+    final user = data['user'] is Map
+        ? ZenbaseUser.fromJson(Map<String, dynamic>.from(data['user'] as Map))
+        : null;
+    final freshToken = data['token'] as String?;
+
+    if (resetOk) {
+      if (freshToken != null && freshToken.isNotEmpty) {
+        _http.userToken = freshToken;
+        await _tokenStorage.write(freshToken);
+        _currentUser = user;
+        _emit(ZenbaseAuthEvent.signedIn);
+      } else {
+        _http.userToken = null;
+        await _tokenStorage.delete();
+        _currentUser = null;
+        _emit(ZenbaseAuthEvent.signedOut);
+      }
+    }
+
+    return ZenbaseResetPasswordResult(
+      reset: resetOk,
+      user: user,
+      token: freshToken,
+      statusCode: response.statusCode,
+    );
+  }
+
   /// Revokes the active session token on the server and clears local state & storage.
   Future<ZenbaseResponse<bool>> signOut() async {
     final response = await _http.request<bool>(

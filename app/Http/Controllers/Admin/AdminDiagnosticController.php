@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\App;
 use App\Models\AppFile;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Modules\Functions\Models\AppFunction;
 use App\Services\TenantManagerService;
@@ -286,6 +287,7 @@ class AdminDiagnosticController extends Controller
                 'updated_at' => $logUpdatedAt,
             ],
             'functionLogs' => $functionLogs,
+            'loggingSettings' => PlatformSetting::loggingSettings(),
             'filters' => [
                 'level' => $level ?: 'ALL',
                 'search' => $search,

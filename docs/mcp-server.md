@@ -2,7 +2,7 @@
 
 Zenbase intègre nativement un **serveur MCP distant (Streamable HTTP)** par application cliente, propulsé par `laravel/mcp`. Il permet à vos IDE et agents IA (**Cursor**, **Claude Code**, **VS Code**, **Antigravity**, **Windsurf**, etc.) d'inspecter et de manipuler directement le backend de votre application Zenbase sans installer de binaire local.
 
-> Consultez également la documentation des [Web Functions PHP Serverless](./web-functions.md) et le guide [Démarrage du SDK JS/TS](../sdks/js-ts/docs/getting-started.md).
+> Consultez également la documentation des [Web Functions JavaScript](./web-functions-js.md), des [Web Functions PHP](./web-functions-php.md) et le guide [Démarrage du SDK JS/TS](../sdks/js-ts/docs/getting-started.md).
 
 ---
 

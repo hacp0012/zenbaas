@@ -149,3 +149,93 @@ class ZenbaseOtpDispatchResult {
   /// Whether the OTP email was dispatched without error.
   bool get isSuccess => error == null;
 }
+
+/// Result returned by `forgotPassword`.
+class ZenbaseForgotPasswordResult {
+  /// Whether the reset email workflow was accepted.
+  final bool sent;
+
+  /// Validity duration in minutes (typically 15).
+  final int? expiresInMinutes;
+
+  /// Error message on failure, or `null` on success.
+  final String? error;
+
+  /// Optional HTTP status code.
+  final int? statusCode;
+
+  /// Creates a [ZenbaseForgotPasswordResult].
+  const ZenbaseForgotPasswordResult({
+    this.sent = false,
+    this.expiresInMinutes,
+    this.error,
+    this.statusCode,
+  });
+
+  /// Whether the request succeeded without error.
+  bool get isSuccess => error == null && sent;
+}
+
+/// Result returned by `verifyPasswordReset`.
+class ZenbaseVerifyPasswordResetResult {
+  /// Whether the provided reset code or token is currently valid.
+  final bool valid;
+
+  /// Email address associated with the valid reset code/token.
+  final String? email;
+
+  /// ISO-8601 expiration timestamp.
+  final String? expiresAt;
+
+  /// Error message on failure, or `null` when valid.
+  final String? error;
+
+  /// Optional HTTP status code.
+  final int? statusCode;
+
+  /// Creates a [ZenbaseVerifyPasswordResetResult].
+  const ZenbaseVerifyPasswordResetResult({
+    this.valid = false,
+    this.email,
+    this.expiresAt,
+    this.error,
+    this.statusCode,
+  });
+
+  /// Whether the reset code or token is valid.
+  bool get isValid => error == null && valid;
+}
+
+/// Result returned by `resetPassword`.
+class ZenbaseResetPasswordResult {
+  /// Whether the password was successfully reset.
+  final bool reset;
+
+  /// Updated user profile when reset succeeded.
+  final ZenbaseUser? user;
+
+  /// Fresh Bearer session token when `signIn` is `true`, otherwise `null`.
+  final String? token;
+
+  /// Error message on failure, or `null` on success.
+  final String? error;
+
+  /// Optional HTTP status code.
+  final int? statusCode;
+
+  /// Creates a [ZenbaseResetPasswordResult].
+  const ZenbaseResetPasswordResult({
+    this.reset = false,
+    this.user,
+    this.token,
+    this.error,
+    this.statusCode,
+  });
+
+  /// Whether the password reset completed without error.
+  bool get isSuccess => error == null && reset;
+
+  /// Whether a fresh authenticated session was also opened.
+  bool get isAuthenticated =>
+      isSuccess && token != null && token!.isNotEmpty;
+}

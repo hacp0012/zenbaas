@@ -32,7 +32,11 @@ test('NoSqlDatabaseEngine publishes signed DB realtime events for create, update
 
             expect(hash_equals($expected, $signature))->toBeTrue();
 
-            $publishedEvents[] = json_decode($request->body(), true);
+            $decoded = json_decode($request->body(), true);
+
+            if (($decoded['kind'] ?? null) === 'db') {
+                $publishedEvents[] = $decoded;
+            }
 
             return Http::response(['ok' => true, 'delivered' => 1], 200);
         },

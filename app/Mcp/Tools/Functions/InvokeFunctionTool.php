@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 
 #[Name('invoke_function')]
-#[Description('Execute an active serverless PHP Web Function inside the isolated application sandbox with an optional JSON payload.')]
+#[Description('Execute an active serverless Web Function (JavaScript/Node.js or PHP) inside the isolated application sandbox with an optional JSON payload.')]
 #[IsDestructive]
 class InvokeFunctionTool extends Tool
 {
@@ -62,6 +62,7 @@ class InvokeFunctionTool extends Tool
 
         return Response::text(json_encode([
             'function' => $function->name,
+            'runtime' => $function->runtime ?: AppFunction::RUNTIME_PHP,
             ...$result,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }

@@ -50,6 +50,11 @@ class RecordAppActivityLog
         $statusCode = $response->getStatusCode();
         $path = '/'.ltrim($request->path(), '/');
         $source = $this->resolveSource($request);
+
+        if (! $this->appLogService->isSourceEnabled($source)) {
+            return;
+        }
+
         $decodedBody = $this->decodeJsonResponse($response);
 
         [$action, $context, $rpcErrorMessage] = $this->extractActionAndContext($request, $source, $decodedBody);

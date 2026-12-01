@@ -67,7 +67,7 @@ class AppOverviewResource extends Resource
             'collections' => $collections,
             'functions' => $app->functions()
                 ->orderBy('name')
-                ->get(['id', 'name', 'description', 'is_active', 'updated_at'])
+                ->get(['id', 'name', 'runtime', 'description', 'is_active', 'updated_at'])
                 ->toArray(),
             'storage_usage' => $this->storageManager->getStorageUsageSummary($app),
             'realtime' => [

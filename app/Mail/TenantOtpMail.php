@@ -33,16 +33,11 @@ class TenantOtpMail extends Mailable
     public function content(): Content
     {
         return new Content(
-            htmlString: "
-                <div style=\"font-family: sans-serif; padding: 24px; color: #18181b;\">
-                    <h2 style=\"margin-bottom: 8px;\">Connexion à {$this->appName}</h2>
-                    <p>Voici votre code de vérification à usage unique (valable 10 minutes) :</p>
-                    <div style=\"font-size: 28px; font-weight: bold; letter-spacing: 6px; padding: 16px; background: #f4f4f5; border-radius: 8px; display: inline-block; margin: 16px 0;\">
-                        {$this->otpCode}
-                    </div>
-                    <p style=\"font-size: 12px; color: #71717a;\">Propulsé par Zenbase Auth.</p>
-                </div>
-            ",
+            view: 'emails.tenant-otp',
+            with: [
+                'otpCode' => $this->otpCode,
+                'appName' => $this->appName,
+            ],
         );
     }
 }

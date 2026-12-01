@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('list_functions')]
-#[Description('List all serverless PHP Web Functions belonging to the current application (with active status, env key names only, and latest execution log summary).')]
+#[Description('List all serverless Web Functions (JavaScript & PHP) belonging to the current application (with runtime, active status, env key names only, and latest execution log summary).')]
 #[IsReadOnly]
 class ListFunctionsTool extends Tool
 {
@@ -41,6 +41,7 @@ class ListFunctionsTool extends Tool
                 return [
                     'id' => $function->id,
                     'name' => $function->name,
+                    'runtime' => $function->runtime ?: AppFunction::RUNTIME_PHP,
                     'description' => $function->description,
                     'is_active' => $function->is_active,
                     'env_keys' => $envKeys,

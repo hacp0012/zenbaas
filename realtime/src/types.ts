@@ -155,6 +155,73 @@ export interface ClientMessage {
     self?: boolean;
 }
 
+export interface JsFunctionAuthSnapshot {
+    id: string;
+    email?: string | null;
+    name?: string | null;
+    [key: string]: unknown;
+}
+
+export interface JsFunctionStartPayload {
+    code: string;
+    event: Record<string, unknown>;
+    env: Record<string, string>;
+    auth: JsFunctionAuthSnapshot | null;
+    timeout_ms?: number;
+}
+
+export type JsFunctionRpcService =
+    | 'auth'
+    | 'database'
+    | 'storage'
+    | 'mail'
+    | 'http'
+    | 'realtime'
+    | 'push';
+
+export interface JsFunctionRpcCall {
+    call_id: string;
+    service: JsFunctionRpcService;
+    method: string;
+    args: Record<string, unknown>;
+}
+
+export interface JsFunctionRpcResult {
+    call_id: string;
+    ok: boolean;
+    data?: unknown;
+    error?: string | null;
+}
+
+export interface JsFunctionResumePayload {
+    session_id: string;
+    results: JsFunctionRpcResult[];
+}
+
+export type JsFunctionStepResponse =
+    | {
+          state: 'rpc_batch';
+          session_id: string;
+          calls: JsFunctionRpcCall[];
+      }
+    | {
+          state: 'completed';
+          status: number;
+          data: unknown;
+          stdout: string | null;
+          error: string | null;
+          duration_ms: number;
+      };
+
+export interface JsFunctionExecutorStats {
+    enabled: boolean;
+    active_sessions: number;
+    max_concurrent: number;
+    total_invocations: number;
+    total_errors: number;
+    total_timeouts: number;
+}
+
 export interface RealtimeServerConfig {
     port: number;
     host: string;
@@ -164,4 +231,9 @@ export interface RealtimeServerConfig {
     maxChannelsPerConnection: number;
     maxMessagesPerSecond: number;
     internalTimestampToleranceSeconds: number;
+    jsFunctionsEnabled?: boolean;
+    jsFunctionsMaxConcurrent?: number;
+    jsFunctionsDefaultTimeoutMs?: number;
+    jsFunctionsMaxMemoryMb?: number;
+    jsFunctionsMaxCodeBytes?: number;
 }

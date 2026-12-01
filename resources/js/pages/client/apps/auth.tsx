@@ -23,6 +23,8 @@ import {
 } from '@/actions/App/Http/Controllers/Dashboard/AppTenantUserController';
 import { auth as showAuthPage } from '@/actions/App/Http/Controllers/Dashboard/ClientAppController';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
+import { FloatingSidePanel } from '@/components/floating-side-panel';
+import { LiveStatusBadge } from '@/components/live-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -42,6 +44,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useLiveSync } from '@/hooks/use-live-sync';
 import { dashboard } from '@/routes';
 import type { ZenbaseApp, ZenbaseTenantUser } from '@/types';
 
@@ -87,6 +90,16 @@ export default function ClientAppAuth({
         TenantUsersFilters['direction']
     >(userFilters.direction ?? 'desc');
     const [perPage, setPerPage] = useState<number>(userFilters.per_page ?? 15);
+    const [liveEnabled, setLiveEnabled] = useState(false);
+
+    const liveSync = useLiveSync({
+        enabled: liveEnabled,
+        tokenUrl: `/dashboard/apps/${app.id}/dashboard-realtime/token`,
+        channels: ['broadcast:auth'],
+        onlyProps: ['tenantUsers'],
+        throttleMs: 1500,
+        fallbackPollMs: 15000,
+    });
 
     const [resettingUserId, setResettingUserId] = useState<string | null>(null);
     const [resetPasswordValue, setResetPasswordValue] = useState('');
@@ -99,6 +112,7 @@ export default function ClientAppAuth({
     const [userToDelete, setUserToDelete] = useState<ZenbaseTenantUser | null>(
         null,
     );
+    const [addUserPanelOpen, setAddUserPanelOpen] = useState(false);
     const newUserForm = useForm({ name: '', email: '', password: '' });
     const editUserForm = useForm({ name: '', email: '' });
 
@@ -205,7 +219,10 @@ export default function ClientAppAuth({
         newUserForm.submit(storeTenantUser(app.id), {
             preserveState: true,
             preserveScroll: true,
-            onSuccess: () => newUserForm.reset(),
+            onSuccess: () => {
+                newUserForm.reset();
+                setAddUserPanelOpen(false);
+            },
         });
     }
 
@@ -230,114 +247,28 @@ export default function ClientAppAuth({
     return (
         <>
             <Head title={`${app.name} — Utilisateurs / Auth`} />
-            <div className="grid gap-6 lg:grid-cols-3">
-                <Card className="lg:col-span-1">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2 text-base">
-                            <UserPlus className="size-4 text-emerald-600" />
-                            Ajouter un Utilisateur
-                        </CardTitle>
-                        <CardDescription>
-                            Crée un utilisateur directement dans la table{' '}
-                            <code className="font-mono text-xs">
-                                auth_users
-                            </code>{' '}
-                            de la base SQLite de l&apos;application.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <form
-                            onSubmit={handleCreateTenantUser}
-                            className="space-y-4"
-                        >
-                            <div className="space-y-1.5">
-                                <Label htmlFor="tu-name">
-                                    Nom complet (optionnel)
-                                </Label>
-                                <Input
-                                    id="tu-name"
-                                    value={newUserForm.data.name}
-                                    onChange={(e) =>
-                                        newUserForm.setData(
-                                            'name',
-                                            e.target.value,
-                                        )
-                                    }
-                                    placeholder="Ex: Alice Martin"
-                                />
-                                {newUserForm.errors.name && (
-                                    <p className="text-xs text-red-500">
-                                        {newUserForm.errors.name}
-                                    </p>
-                                )}
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="tu-email">Adresse e-mail</Label>
-                                <Input
-                                    id="tu-email"
-                                    type="email"
-                                    value={newUserForm.data.email}
-                                    onChange={(e) =>
-                                        newUserForm.setData(
-                                            'email',
-                                            e.target.value,
-                                        )
-                                    }
-                                    placeholder="utilisateur@app.com"
-                                    required
-                                />
-                                {newUserForm.errors.email && (
-                                    <p className="text-xs text-red-500">
-                                        {newUserForm.errors.email}
-                                    </p>
-                                )}
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="tu-pass">Mot de passe</Label>
-                                <Input
-                                    id="tu-pass"
-                                    type="password"
-                                    value={newUserForm.data.password}
-                                    onChange={(e) =>
-                                        newUserForm.setData(
-                                            'password',
-                                            e.target.value,
-                                        )
-                                    }
-                                    placeholder="Minimum 6 caractères"
-                                    required
-                                />
-                                {newUserForm.errors.password && (
-                                    <p className="text-xs text-red-500">
-                                        {newUserForm.errors.password}
-                                    </p>
-                                )}
-                            </div>
-                            <Button
-                                type="submit"
-                                className="w-full"
-                                disabled={newUserForm.processing}
-                            >
-                                Ajouter l&apos;utilisateur
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-
-                <Card className="lg:col-span-2">
-                    <CardHeader className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <Users className="size-4" />
-                                    Utilisateurs de l&apos;Application (
-                                    {tenantUsers.total})
-                                </CardTitle>
-                                <CardDescription>
-                                    Authentifiés via Email/Mot de passe ou code
-                                    OTP par e-mail
-                                </CardDescription>
-                            </div>
+            <Card>
+                <CardHeader className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <Users className="size-4" />
+                                Utilisateurs de l&apos;Application (
+                                {tenantUsers.total})
+                            </CardTitle>
+                            <CardDescription>
+                                Authentifiés via Email/Mot de passe ou code OTP
+                                par e-mail
+                            </CardDescription>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <LiveStatusBadge
+                                enabled={liveEnabled}
+                                status={liveSync.status}
+                                lastUpdatedAt={liveSync.lastUpdatedAt}
+                                isReloading={liveSync.isReloading}
+                                onToggle={() => setLiveEnabled((prev) => !prev)}
+                            />
                             {hasActiveFilters && (
                                 <Button
                                     type="button"
@@ -349,387 +280,461 @@ export default function ClientAppAuth({
                                     Réinitialiser
                                 </Button>
                             )}
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => setAddUserPanelOpen(true)}
+                            >
+                                <UserPlus className="mr-1.5 size-3.5" />
+                                Ajouter un utilisateur
+                            </Button>
+                        </div>
+                    </div>
+
+                    <form
+                        onSubmit={handleFilterSubmit}
+                        className="flex flex-wrap items-center gap-2"
+                    >
+                        <div className="relative min-w-[200px] flex-1">
+                            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
+                            <Input
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Rechercher par nom, e-mail ou ID..."
+                                className="h-9 pl-8 text-xs"
+                            />
                         </div>
 
-                        <form
-                            onSubmit={handleFilterSubmit}
-                            className="flex flex-wrap items-center gap-2"
+                        <select
+                            value={authMethodFilter}
+                            onChange={(e) => {
+                                const next = e.target
+                                    .value as TenantUsersFilters['auth_method'];
+                                setAuthMethodFilter(next);
+                                applyFilters({
+                                    auth_method: next,
+                                    page: 1,
+                                });
+                            }}
+                            aria-label="Filtrer par méthode d'authentification"
+                            className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
                         >
-                            <div className="relative min-w-[200px] flex-1">
-                                <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
-                                <Input
-                                    value={searchQuery}
-                                    onChange={(e) =>
-                                        setSearchQuery(e.target.value)
-                                    }
-                                    placeholder="Rechercher par nom, e-mail ou ID..."
-                                    className="h-9 pl-8 text-xs"
-                                />
-                            </div>
+                            <option value="all">Toutes les méthodes</option>
+                            <option value="password">Mot de passe</option>
+                            <option value="otp">OTP E-mail</option>
+                        </select>
 
-                            <select
-                                value={authMethodFilter}
-                                onChange={(e) => {
-                                    const next = e.target
-                                        .value as TenantUsersFilters['auth_method'];
-                                    setAuthMethodFilter(next);
-                                    applyFilters({
-                                        auth_method: next,
-                                        page: 1,
-                                    });
-                                }}
-                                aria-label="Filtrer par méthode d'authentification"
-                                className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-                            >
-                                <option value="all">Toutes les méthodes</option>
-                                <option value="password">Mot de passe</option>
-                                <option value="otp">OTP E-mail</option>
-                            </select>
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => {
+                                const next = e.target
+                                    .value as TenantUsersFilters['status'];
+                                setStatusFilter(next);
+                                applyFilters({ status: next, page: 1 });
+                            }}
+                            aria-label="Filtrer par statut"
+                            className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                        >
+                            <option value="all">Tous les statuts</option>
+                            <option value="active">Actifs</option>
+                            <option value="blocked">Bloqués</option>
+                        </select>
 
-                            <select
-                                value={statusFilter}
-                                onChange={(e) => {
-                                    const next = e.target
-                                        .value as TenantUsersFilters['status'];
-                                    setStatusFilter(next);
-                                    applyFilters({ status: next, page: 1 });
-                                }}
-                                aria-label="Filtrer par statut"
-                                className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-                            >
-                                <option value="all">Tous les statuts</option>
-                                <option value="active">Actifs</option>
-                                <option value="blocked">Bloqués</option>
-                            </select>
+                        <select
+                            value={`${sortField}:${sortDirection}`}
+                            onChange={(e) => {
+                                const [s, d] = e.target.value.split(':') as [
+                                    TenantUsersFilters['sort'],
+                                    TenantUsersFilters['direction'],
+                                ];
+                                setSortField(s);
+                                setSortDirection(d);
+                                applyFilters({
+                                    sort: s,
+                                    direction: d,
+                                    page: 1,
+                                });
+                            }}
+                            aria-label="Trier les utilisateurs"
+                            className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                        >
+                            <option value="created_at:desc">
+                                Plus récents
+                            </option>
+                            <option value="created_at:asc">Plus anciens</option>
+                            <option value="name:asc">Nom (A → Z)</option>
+                            <option value="email:asc">E-mail (A → Z)</option>
+                        </select>
 
-                            <select
-                                value={`${sortField}:${sortDirection}`}
-                                onChange={(e) => {
-                                    const [s, d] = e.target.value.split(
-                                        ':',
-                                    ) as [
-                                        TenantUsersFilters['sort'],
-                                        TenantUsersFilters['direction'],
-                                    ];
-                                    setSortField(s);
-                                    setSortDirection(d);
-                                    applyFilters({
-                                        sort: s,
-                                        direction: d,
-                                        page: 1,
-                                    });
-                                }}
-                                aria-label="Trier les utilisateurs"
-                                className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-                            >
-                                <option value="created_at:desc">
-                                    Plus récents
-                                </option>
-                                <option value="created_at:asc">
-                                    Plus anciens
-                                </option>
-                                <option value="name:asc">Nom (A → Z)</option>
-                                <option value="email:asc">
-                                    E-mail (A → Z)
-                                </option>
-                            </select>
+                        <select
+                            value={perPage}
+                            onChange={(e) => {
+                                const next = Number(e.target.value);
+                                setPerPage(next);
+                                applyFilters({
+                                    per_page: next,
+                                    page: 1,
+                                });
+                            }}
+                            aria-label="Utilisateurs par page"
+                            className="h-9 rounded-md border border-input bg-background px-2.5 font-mono text-xs"
+                        >
+                            <option value={10}>10 / page</option>
+                            <option value={15}>15 / page</option>
+                            <option value={25}>25 / page</option>
+                            <option value={50}>50 / page</option>
+                        </select>
 
-                            <select
-                                value={perPage}
-                                onChange={(e) => {
-                                    const next = Number(e.target.value);
-                                    setPerPage(next);
-                                    applyFilters({
-                                        per_page: next,
-                                        page: 1,
-                                    });
-                                }}
-                                aria-label="Utilisateurs par page"
-                                className="h-9 rounded-md border border-input bg-background px-2.5 font-mono text-xs"
-                            >
-                                <option value={10}>10 / page</option>
-                                <option value={15}>15 / page</option>
-                                <option value={25}>25 / page</option>
-                                <option value={50}>50 / page</option>
-                            </select>
-
-                            <Button type="submit" size="sm">
-                                Filtrer
-                            </Button>
-                        </form>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        {tenantUsers.items.length === 0 ? (
-                            <div className="rounded-xl bg-muted/40 py-10 text-center text-sm text-muted-foreground">
-                                {hasActiveFilters
-                                    ? 'Aucun utilisateur ne correspond aux critères sélectionnés.'
-                                    : 'Aucun utilisateur inscrit sur cette application.'}
-                            </div>
-                        ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-sm">
-                                    <thead>
-                                        <tr className="border-b text-xs text-muted-foreground uppercase">
-                                            <th className="pb-2 font-medium">
-                                                Utilisateur
-                                            </th>
-                                            <th className="pb-2 font-medium">
-                                                Méthode
-                                            </th>
-                                            <th className="pb-2 font-medium">
-                                                Date de création
-                                            </th>
-                                            <th className="pb-2 font-medium">
-                                                Statut
-                                            </th>
-                                            <th className="pb-2 text-right font-medium">
-                                                Contrôle
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y">
-                                        {tenantUsers.items.map((tu) => (
-                                            <tr key={tu.id}>
-                                                <td className="py-3">
-                                                    {tu.name && (
-                                                        <div className="font-semibold">
-                                                            {tu.name}
-                                                        </div>
-                                                    )}
-                                                    <div
-                                                        className={
-                                                            tu.name
-                                                                ? 'text-xs text-muted-foreground'
-                                                                : 'font-medium'
-                                                        }
-                                                    >
-                                                        {tu.email}
+                        <Button type="submit" size="sm">
+                            Filtrer
+                        </Button>
+                    </form>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    {tenantUsers.items.length === 0 ? (
+                        <div className="rounded-xl bg-muted/40 py-10 text-center text-sm text-muted-foreground">
+                            {hasActiveFilters
+                                ? 'Aucun utilisateur ne correspond aux critères sélectionnés.'
+                                : 'Aucun utilisateur inscrit sur cette application.'}
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead>
+                                    <tr className="border-b text-xs text-muted-foreground uppercase">
+                                        <th className="pb-2 font-medium">
+                                            Utilisateur
+                                        </th>
+                                        <th className="pb-2 font-medium">
+                                            Méthode
+                                        </th>
+                                        <th className="pb-2 font-medium">
+                                            Date de création
+                                        </th>
+                                        <th className="pb-2 font-medium">
+                                            Statut
+                                        </th>
+                                        <th className="pb-2 text-right font-medium">
+                                            Contrôle
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {tenantUsers.items.map((tu) => (
+                                        <tr key={tu.id}>
+                                            <td className="py-3">
+                                                {tu.name && (
+                                                    <div className="font-semibold">
+                                                        {tu.name}
                                                     </div>
-                                                    <div className="font-mono text-[11px] text-muted-foreground/80">
-                                                        {tu.id}
+                                                )}
+                                                <div
+                                                    className={
+                                                        tu.name
+                                                            ? 'text-xs text-muted-foreground'
+                                                            : 'font-medium'
+                                                    }
+                                                >
+                                                    {tu.email}
+                                                </div>
+                                                <div className="font-mono text-[11px] text-muted-foreground/80">
+                                                    {tu.id}
+                                                </div>
+                                            </td>
+                                            <td className="py-3">
+                                                <Badge variant="outline">
+                                                    {tu.auth_method === 'otp'
+                                                        ? 'OTP E-mail'
+                                                        : 'Mot de passe'}
+                                                </Badge>
+                                            </td>
+                                            <td className="py-3 text-xs text-muted-foreground">
+                                                {tu.created_at ? (
+                                                    <div className="flex items-center gap-1.5 font-mono">
+                                                        <Calendar className="size-3.5 shrink-0 text-muted-foreground/70" />
+                                                        <span>
+                                                            {new Date(
+                                                                tu.created_at,
+                                                            ).toLocaleString(
+                                                                'fr-FR',
+                                                                {
+                                                                    dateStyle:
+                                                                        'short',
+                                                                    timeStyle:
+                                                                        'short',
+                                                                },
+                                                            )}
+                                                        </span>
                                                     </div>
-                                                </td>
-                                                <td className="py-3">
-                                                    <Badge variant="outline">
-                                                        {tu.auth_method ===
-                                                        'otp'
-                                                            ? 'OTP E-mail'
-                                                            : 'Mot de passe'}
+                                                ) : (
+                                                    <span>—</span>
+                                                )}
+                                            </td>
+                                            <td className="py-3">
+                                                {tu.is_blocked ? (
+                                                    <Badge variant="destructive">
+                                                        Bloqué
                                                     </Badge>
-                                                </td>
-                                                <td className="py-3 text-xs text-muted-foreground">
-                                                    {tu.created_at ? (
-                                                        <div className="flex items-center gap-1.5 font-mono">
-                                                            <Calendar className="size-3.5 shrink-0 text-muted-foreground/70" />
-                                                            <span>
-                                                                {new Date(
-                                                                    tu.created_at,
-                                                                ).toLocaleString(
-                                                                    'fr-FR',
-                                                                    {
-                                                                        dateStyle:
-                                                                            'short',
-                                                                        timeStyle:
-                                                                            'short',
-                                                                    },
-                                                                )}
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <span>—</span>
-                                                    )}
-                                                </td>
-                                                <td className="py-3">
-                                                    {tu.is_blocked ? (
-                                                        <Badge variant="destructive">
-                                                            Bloqué
-                                                        </Badge>
-                                                    ) : (
-                                                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                                                            Actif
-                                                        </Badge>
-                                                    )}
-                                                </td>
-                                                <td className="py-3 text-right">
-                                                    <div className="flex flex-wrap justify-end gap-1.5">
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() =>
-                                                                openEditUserModal(
-                                                                    tu,
-                                                                )
-                                                            }
-                                                            title="Modifier le nom et l'adresse e-mail"
-                                                        >
-                                                            <Pencil className="mr-1 size-3.5 text-sky-600 dark:text-sky-400" />
-                                                            Modifier
-                                                        </Button>
-                                                        {resettingUserId ===
-                                                        tu.id ? (
-                                                            <div className="flex items-center gap-1">
-                                                                <Input
-                                                                    type="password"
-                                                                    value={
-                                                                        resetPasswordValue
-                                                                    }
-                                                                    onChange={(
-                                                                        e,
-                                                                    ) =>
-                                                                        setResetPasswordValue(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        )
-                                                                    }
-                                                                    placeholder="Nouveau mot de passe"
-                                                                    className="h-8 w-36 text-xs"
-                                                                />
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    onClick={() =>
-                                                                        handleResetUserPassword(
-                                                                            tu.id,
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    OK
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    variant="ghost"
-                                                                    onClick={() =>
-                                                                        setResettingUserId(
-                                                                            null,
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    ✕
-                                                                </Button>
-                                                            </div>
-                                                        ) : (
+                                                ) : (
+                                                    <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                                        Actif
+                                                    </Badge>
+                                                )}
+                                            </td>
+                                            <td className="py-3 text-right">
+                                                <div className="flex flex-wrap justify-end gap-1.5">
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            openEditUserModal(
+                                                                tu,
+                                                            )
+                                                        }
+                                                        title="Modifier le nom et l'adresse e-mail"
+                                                    >
+                                                        <Pencil className="mr-1 size-3.5 text-sky-600 dark:text-sky-400" />
+                                                        Modifier
+                                                    </Button>
+                                                    {resettingUserId ===
+                                                    tu.id ? (
+                                                        <div className="flex items-center gap-1">
+                                                            <Input
+                                                                type="password"
+                                                                value={
+                                                                    resetPasswordValue
+                                                                }
+                                                                onChange={(e) =>
+                                                                    setResetPasswordValue(
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                placeholder="Nouveau mot de passe"
+                                                                className="h-8 w-36 text-xs"
+                                                            />
                                                             <Button
                                                                 type="button"
                                                                 size="sm"
-                                                                variant="outline"
                                                                 onClick={() =>
-                                                                    setResettingUserId(
+                                                                    handleResetUserPassword(
                                                                         tu.id,
                                                                     )
                                                                 }
                                                             >
-                                                                Réinitialiser
-                                                                MDP
+                                                                OK
                                                             </Button>
-                                                        )}
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                onClick={() =>
+                                                                    setResettingUserId(
+                                                                        null,
+                                                                    )
+                                                                }
+                                                            >
+                                                                ✕
+                                                            </Button>
+                                                        </div>
+                                                    ) : (
                                                         <Button
                                                             type="button"
                                                             size="sm"
                                                             variant="outline"
                                                             onClick={() =>
-                                                                setUserToBlock(
-                                                                    tu,
+                                                                setResettingUserId(
+                                                                    tu.id,
                                                                 )
                                                             }
                                                         >
-                                                            {tu.is_blocked ? (
-                                                                <>
-                                                                    <CheckCircle2 className="mr-1 size-3.5 text-emerald-600" />
-                                                                    Débloquer
-                                                                </>
-                                                            ) : (
-                                                                <>
-                                                                    <Ban className="mr-1 size-3.5 text-amber-600" />
-                                                                    Bloquer
-                                                                </>
-                                                            )}
+                                                            Réinitialiser MDP
                                                         </Button>
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="destructive"
-                                                            onClick={() =>
-                                                                setUserToDelete(
-                                                                    tu,
-                                                                )
-                                                            }
-                                                        >
-                                                            <Trash2 className="size-3.5" />
-                                                        </Button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-
-                        {/* Pagination Controls */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
-                            <span>
-                                {tenantUsers.total === 0 ? (
-                                    '0 utilisateur'
-                                ) : (
-                                    <>
-                                        Affichage{' '}
-                                        <strong className="font-mono text-foreground">
-                                            {tenantUsers.from ?? 1}–
-                                            {tenantUsers.to ??
-                                                tenantUsers.items.length}
-                                        </strong>{' '}
-                                        sur{' '}
-                                        <strong className="font-mono text-foreground">
-                                            {tenantUsers.total}
-                                        </strong>{' '}
-                                        utilisateur(s)
-                                    </>
-                                )}
-                            </span>
-                            <div className="flex items-center gap-2">
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={tenantUsers.page <= 1}
-                                    onClick={() =>
-                                        applyFilters({
-                                            page: tenantUsers.page - 1,
-                                        })
-                                    }
-                                >
-                                    <ChevronLeft className="mr-1 size-3.5" />
-                                    Précédent
-                                </Button>
-                                <span className="font-mono">
-                                    Page {tenantUsers.page} /{' '}
-                                    {tenantUsers.last_page}
-                                </span>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={
-                                        tenantUsers.page >=
-                                        tenantUsers.last_page
-                                    }
-                                    onClick={() =>
-                                        applyFilters({
-                                            page: tenantUsers.page + 1,
-                                        })
-                                    }
-                                >
-                                    Suivant
-                                    <ChevronRight className="ml-1 size-3.5" />
-                                </Button>
-                            </div>
+                                                    )}
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            setUserToBlock(tu)
+                                                        }
+                                                    >
+                                                        {tu.is_blocked ? (
+                                                            <>
+                                                                <CheckCircle2 className="mr-1 size-3.5 text-emerald-600" />
+                                                                Débloquer
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <Ban className="mr-1 size-3.5 text-amber-600" />
+                                                                Bloquer
+                                                            </>
+                                                        )}
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="destructive"
+                                                        onClick={() =>
+                                                            setUserToDelete(tu)
+                                                        }
+                                                    >
+                                                        <Trash2 className="size-3.5" />
+                                                    </Button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         </div>
-                    </CardContent>
-                </Card>
-            </div>
+                    )}
+
+                    {/* Pagination Controls */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
+                        <span>
+                            {tenantUsers.total === 0 ? (
+                                '0 utilisateur'
+                            ) : (
+                                <>
+                                    Affichage{' '}
+                                    <strong className="font-mono text-foreground">
+                                        {tenantUsers.from ?? 1}–
+                                        {tenantUsers.to ??
+                                            tenantUsers.items.length}
+                                    </strong>{' '}
+                                    sur{' '}
+                                    <strong className="font-mono text-foreground">
+                                        {tenantUsers.total}
+                                    </strong>{' '}
+                                    utilisateur(s)
+                                </>
+                            )}
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                disabled={tenantUsers.page <= 1}
+                                onClick={() =>
+                                    applyFilters({
+                                        page: tenantUsers.page - 1,
+                                    })
+                                }
+                            >
+                                <ChevronLeft className="mr-1 size-3.5" />
+                                Précédent
+                            </Button>
+                            <span className="font-mono">
+                                Page {tenantUsers.page} /{' '}
+                                {tenantUsers.last_page}
+                            </span>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                disabled={
+                                    tenantUsers.page >= tenantUsers.last_page
+                                }
+                                onClick={() =>
+                                    applyFilters({
+                                        page: tenantUsers.page + 1,
+                                    })
+                                }
+                            >
+                                Suivant
+                                <ChevronRight className="ml-1 size-3.5" />
+                            </Button>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* Panneau latéral flottant : Ajouter un utilisateur */}
+            <FloatingSidePanel
+                open={addUserPanelOpen}
+                onOpenChange={setAddUserPanelOpen}
+                storageKey="auth-add-user"
+                defaultWidth={480}
+                icon={<UserPlus className="size-4" />}
+                title="Ajouter un Utilisateur"
+                description={
+                    <>
+                        Crée un utilisateur directement dans la table{' '}
+                        <code className="font-mono">auth_users</code> de la base
+                        SQLite de l&apos;application.
+                    </>
+                }
+            >
+                <form onSubmit={handleCreateTenantUser} className="space-y-4">
+                    <div className="space-y-1.5">
+                        <Label htmlFor="tu-name">Nom complet (optionnel)</Label>
+                        <Input
+                            id="tu-name"
+                            value={newUserForm.data.name}
+                            onChange={(e) =>
+                                newUserForm.setData('name', e.target.value)
+                            }
+                            placeholder="Ex: Alice Martin"
+                        />
+                        {newUserForm.errors.name && (
+                            <p className="text-xs text-red-500">
+                                {newUserForm.errors.name}
+                            </p>
+                        )}
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="tu-email">Adresse e-mail</Label>
+                        <Input
+                            id="tu-email"
+                            type="email"
+                            value={newUserForm.data.email}
+                            onChange={(e) =>
+                                newUserForm.setData('email', e.target.value)
+                            }
+                            placeholder="utilisateur@app.com"
+                            required
+                        />
+                        {newUserForm.errors.email && (
+                            <p className="text-xs text-red-500">
+                                {newUserForm.errors.email}
+                            </p>
+                        )}
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="tu-pass">Mot de passe</Label>
+                        <Input
+                            id="tu-pass"
+                            type="password"
+                            value={newUserForm.data.password}
+                            onChange={(e) =>
+                                newUserForm.setData('password', e.target.value)
+                            }
+                            placeholder="Minimum 6 caractères"
+                            required
+                        />
+                        {newUserForm.errors.password && (
+                            <p className="text-xs text-red-500">
+                                {newUserForm.errors.password}
+                            </p>
+                        )}
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setAddUserPanelOpen(false)}
+                        >
+                            Annuler
+                        </Button>
+                        <Button type="submit" disabled={newUserForm.processing}>
+                            Ajouter l&apos;utilisateur
+                        </Button>
+                    </div>
+                </form>
+            </FloatingSidePanel>
 
             <Dialog
                 open={userToEdit !== null}

@@ -1,6 +1,8 @@
-# Web Functions PHP — `zenbase_sdk`
+# Web Functions (JS & PHP) — `zenbase_sdk`
 
-Le module `zb.functions` permet de découvrir et d'invoquer vos **Web Functions PHP serverless** exécutées dans le sandbox isolé de votre application Zenbase.
+Le module `zb.functions` permet de découvrir et d'invoquer vos **Web Functions Serverless (JavaScript Node.js ou PHP)** exécutées dans le sandbox isolé de votre application Zenbase.
+
+> Consultez les guides serveur [Web Functions JavaScript](../../../docs/web-functions-js.md) et [Web Functions PHP](../../../docs/web-functions-php.md) pour écrire vos fonctions côté serveur.
 
 ## Lister les fonctions actives
 
@@ -8,7 +10,7 @@ Le module `zb.functions` permet de découvrir et d'invoquer vos **Web Functions 
 final list = await zb.functions.list();
 
 for (final fn in list.data ?? []) {
-  print('${fn.name} — ${fn.description ?? 'Sans description'}');
+  print('[${fn.runtime}] ${fn.name} — ${fn.description ?? 'Sans description'}');
 }
 ```
 

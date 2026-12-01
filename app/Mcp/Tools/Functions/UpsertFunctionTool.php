@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 
 #[Name('upsert_function')]
-#[Description('Create or update a serverless PHP Web Function after validating its code against the Zenbase sandbox rules. Read zenbase://docs/function-stubs first for the $context API.')]
+#[Description('Create or update a serverless Web Function (JavaScript/Node.js or PHP) after validating its code against the Zenbase sandbox rules. Use JavaScript (runtime: "js") by default for all new Web Functions unless PHP is explicitly requested. Read zenbase://docs/function-js-stubs (JS) or zenbase://docs/function-stubs (PHP) first.')]
 #[IsDestructive]
 class UpsertFunctionTool extends Tool
 {
@@ -40,25 +40,34 @@ class UpsertFunctionTool extends Tool
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:64', 'regex:/^[a-zA-Z0-9_-]+$/'],
+            'runtime' => ['nullable', 'string', 'in:php,js'],
             'code' => ['required', 'string'],
             'description' => ['nullable', 'string', 'max:255'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $cleanCode = preg_replace('/^\s*<\?php\s*/i', '', trim((string) $validated['code'])) ?? trim((string) $validated['code']);
-
-        try {
-            $this->runner->validateCode($cleanCode);
-        } catch (InvalidArgumentException $e) {
-            return Response::error("Validation sandbox échouée : {$e->getMessage()}");
-        }
-
         $app = $this->context->app();
         $name = (string) $validated['name'];
         $existing = $app->functions()->where('name', $name)->first();
 
+        $runtime = isset($validated['runtime']) && is_string($validated['runtime'])
+            ? $validated['runtime']
+            : ($existing instanceof AppFunction ? ($existing->runtime ?: AppFunction::RUNTIME_PHP) : AppFunction::RUNTIME_PHP);
+
+        $rawCode = trim((string) $validated['code']);
+        $cleanCode = $runtime === AppFunction::RUNTIME_PHP
+            ? (preg_replace('/^\s*<\?php\s*/i', '', $rawCode) ?? $rawCode)
+            : $rawCode;
+
+        try {
+            $this->runner->validateCode($cleanCode, $runtime);
+        } catch (InvalidArgumentException $e) {
+            return Response::error("Validation sandbox échouée : {$e->getMessage()}");
+        }
+
         if ($existing instanceof AppFunction) {
             $existing->update([
+                'runtime' => $runtime,
                 'code' => $cleanCode,
                 'description' => array_key_exists('description', $validated)
                     ? $validated['description']
@@ -74,6 +83,7 @@ class UpsertFunctionTool extends Tool
             /** @var AppFunction $function */
             $function = $app->functions()->create([
                 'name' => $name,
+                'runtime' => $runtime,
                 'description' => $validated['description'] ?? null,
                 'code' => $cleanCode,
                 'env_variables' => [],
@@ -90,6 +100,7 @@ class UpsertFunctionTool extends Tool
             'function' => [
                 'id' => $function->id,
                 'name' => $function->name,
+                'runtime' => $function->runtime ?: AppFunction::RUNTIME_PHP,
                 'description' => $function->description,
                 'is_active' => $function->is_active,
                 'updated_at' => $function->updated_at?->toIso8601String(),
@@ -108,8 +119,11 @@ class UpsertFunctionTool extends Tool
             'name' => $schema->string()
                 ->description('Function name (alphanumeric, underscores, hyphens, max 64 chars).')
                 ->required(),
+            'runtime' => $schema->string()
+                ->enum(['js', 'php'])
+                ->description('Execution runtime: ALWAYS prefer "js" (default for new Web Functions — Node.js worker_threads, export default async function (event, context) { ... }) unless the user explicitly requests "php" (PHP 8.5 closure; legacy fallback if omitted on create).'),
             'code' => $schema->string()
-                ->description('PHP closure returning function($event, $context) { ... }; conforming to Zenbase sandbox rules.')
+                ->description('Function source code matching the selected runtime and Zenbase sandbox rules.')
                 ->required(),
             'description' => $schema->string()
                 ->description('Optional short description of what the function does.'),

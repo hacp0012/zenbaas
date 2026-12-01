@@ -42,37 +42,19 @@ class SupportMessageMail extends Mailable
      */
     public function content(): Content
     {
-        $category = e(SupportMessage::categoryLabel($this->supportMessage->category));
-        $subject = e($this->supportMessage->subject);
-        $senderName = e($this->senderName);
-        $senderEmail = e($this->senderEmail);
-        $priority = e(strtoupper($this->supportMessage->priority));
-        $bodyHtml = nl2br(e($this->supportMessage->body));
-        $appRow = $this->appName !== null && $this->appName !== ''
-            ? '<p style="margin:4px 0;"><strong>Application :</strong> '.e($this->appName).'</p>'
-            : '';
-        $inboxUrl = e(url('/admin/support?message='.$this->supportMessage->id));
-
         return new Content(
-            htmlString: "
-                <div style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; color: #18181b;\">
-                    <div style=\"border-bottom: 1px solid #e4e4e7; padding-bottom: 12px; margin-bottom: 16px;\">
-                        <span style=\"display: inline-block; background: #ecfdf5; color: #047857; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 9999px;\">{$category}</span>
-                        <h2 style=\"margin: 10px 0 4px; font-size: 18px;\">{$subject}</h2>
-                    </div>
-                    <div style=\"background: #f4f4f5; border-radius: 8px; padding: 12px 16px; font-size: 13px; margin-bottom: 16px;\">
-                        <p style=\"margin:4px 0;\"><strong>Expéditeur :</strong> {$senderName} ({$senderEmail})</p>
-                        <p style=\"margin:4px 0;\"><strong>Priorité :</strong> {$priority}</p>
-                        {$appRow}
-                    </div>
-                    <div style=\"font-size: 14px; line-height: 1.6; padding: 8px 0;\">
-                        {$bodyHtml}
-                    </div>
-                    <div style=\"margin-top: 24px; padding-top: 16px; border-top: 1px solid #e4e4e7; font-size: 12px; color: #71717a;\">
-                        <p>Vous pouvez répondre directement à cet e-mail ou consulter la conversation dans la messagerie interne : <a href=\"{$inboxUrl}\" style=\"color: #059669;\">Ouvrir dans Zenbase Admin</a>.</p>
-                    </div>
-                </div>
-            ",
+            view: 'emails.support-message',
+            with: [
+                'categoryKey' => $this->supportMessage->category,
+                'categoryLabel' => SupportMessage::categoryLabel($this->supportMessage->category),
+                'subjectText' => $this->supportMessage->subject,
+                'senderName' => $this->senderName,
+                'senderEmail' => $this->senderEmail,
+                'priorityKey' => $this->supportMessage->priority,
+                'bodyText' => $this->supportMessage->body,
+                'appName' => $this->appName,
+                'inboxUrl' => url('/admin/support?message='.$this->supportMessage->id),
+            ],
         );
     }
 }

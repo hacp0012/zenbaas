@@ -13,7 +13,8 @@ L'architecture documentaire de Zenbase est organisée de manière décentralisé
 | Guide | Emplacement | Description |
 | :--- | :--- | :--- |
 | **Règles de Sécurité DB (RLS)** | `docs/database-rules.md` | [Guide des Règles de Base de Données](./database-rules.md) — Pare-feu par collection et par document (`list`, `get`, `create`, `update`, `delete`), moteur AST sécurisé sans `eval()`, pushdown SQLite JSON1, 5 presets 1-clic et Simulateur Dashboard. |
-| **Web Functions (PHP Serverless)** | `docs/web-functions.md` | [Documentation complète & Stubs IDE](./web-functions.md) — Anatomie d'une fonction, référence `$event` / `$context`, sécurité du sandbox et autocomplétion locale avec `zenbase-stubs.php`. |
+| **Web Functions (JavaScript / Node.js)** | `docs/web-functions-js.md` | [Guide Web Functions JS & Stubs `.d.ts`](./web-functions-js.md) — Runtime par défaut sur `node:worker_threads`, `export default async function`, `Promise.all`, référence `event` / `context`, sandbox V8 et autocomplétion `zenbase-functions.d.ts`. |
+| **Web Functions (PHP 8.5 Serverless)** | `docs/web-functions-php.md` | [Guide Web Functions PHP & Stubs `.php`](./web-functions-php.md) — Anatomie d'une closure PHP, référence `$event` / `$context`, sécurité du sandbox lexical et autocomplétion locale avec `zenbase-stubs.php`. |
 | **Serveur MCP (Agents IA)** | `docs/mcp-server.md` | [Guide du Serveur MCP](./mcp-server.md) — Connexion Streamable HTTP (`POST /mcp`) pour Cursor, Claude Code, VS Code et Antigravity, permissions granulaires, catalogue des tools, resources et prompts guidés. |
 | **Notifications Push (Zenbase Push)** | `docs/push-notifications.md` | [Guide complet Zenbase Push](./push-notifications.md) — Service push 100 % souverain façon FCM : clé serveur dédiée `zb_push_key_`, Web Push VAPID (`zenbase-sw.js`), Store & Forward WS/SSE, passerelle UnifiedPush et `$context->push`. |
 
@@ -33,17 +34,20 @@ L'architecture documentaire de Zenbase est organisée de manière décentralisé
 
 Peu importe le langage utilisé (JavaScript, TypeScript, Node.js, Dart ou Python), tous les SDKs Zenbase communiquent avec la passerelle universelle `/api/v1` du noyau Laravel et partagent les mêmes concepts fondamentaux :
 
-### 1. Les Deux Types de Clés d'API
-Chaque application créée dans le **Dashboard Client** génère deux clés distinctes :
-- **Clé Publique (`zb_pub_...`)** : Conçue pour être utilisée dans les applications clientes (navigateur Web, React, Vue, application mobile Flutter). Elle est soumise aux politiques **CORS** configurées pour l'application.
-- **Clé Secrète / Service (`zb_sec_...`)** : Conçue exclusivement pour les environnements serveurs sécurisés (serveur Node.js, script Python, worker backend). Elle contourne les restrictions CORS frontales et ne doit **jamais** être exposée publiquement.
+### 1. Les Types de Clés d'API
+Chaque application créée dans le **Dashboard Client** dispose de clés distinctes selon le contexte d'utilisation :
+- **Clé Publique (`zb_pub_...`)** : Conçue pour être utilisée dans les applications clientes (navigateur Web, React, Vue, application mobile Flutter). Elle est soumise aux politiques **CORS** et aux règles de sécurité DB configurées pour l'application.
+- **Clé Secrète / Service (`zb_sec_...`)** : Conçue exclusivement pour les environnements serveurs sécurisés (serveur Node.js, script Python, worker backend, serveur MCP). Elle contourne les restrictions CORS frontales et ne doit **jamais** être exposée publiquement.
+- **Clé Serveur Push dédiée (`zb_push_key_...`)** : Conçue exclusivement pour l'envoi de [**Notifications Push**](./push-notifications.md) depuis un backend ou un package tiers sans accorder d'accès à la base de données ou à l'authentification.
 
-### 2. Les 4 Modules Principaux
-Chaque SDK expose une interface unifiée autour de 4 modules :
+### 2. Les 6 Modules Principaux
+Chaque SDK expose une interface unifiée autour de 6 modules :
 1. **`database` (ou `.collection()`)** : Base de données orientée documents NoSQL propulsée sous le capot par un fichier SQLite isolé par application et l'extension JSON1 (avec support optionnel des schémas de validation et des champs binaires `BLOB`).
 2. **`auth`** : Authentification des utilisateurs finaux de l'application (stockés dans la table `auth_users` de la base SQLite de l'application) par **Email/Mot de passe** ou **Code OTP à 6 chiffres par e-mail**.
 3. **`storage`** : Gestionnaire de fichiers isolé par application (`upload`, `list`, `delete`) avec prise en charge des dossiers logiques.
-4. **`functions`** : Invocation des [**Web Functions PHP Serverless**](./web-functions.md) exécutées dans le bac à sable isolé de l'application (avec autocomplétion locale via `zenbase-stubs.php`).
+4. **`functions`** : Invocation des [**Web Functions JavaScript (Node.js)**](./web-functions-js.md) et [**Web Functions PHP**](./web-functions-php.md) exécutées dans le bac à sable isolé de l'application (avec stubs IDE `zenbase-functions.d.ts` et `zenbase-stubs.php`).
+5. **`realtime`** : Abonnements temps réel **WebSocket & SSE** (mutations DB filtrées, salons **Presence** et diffusion **Broadcast**) isolés par application.
+6. **`push`** : Service de [**Notifications Push 100 % Souverain**](./push-notifications.md) façon FCM (enregistrement d'appareil `zb_push_...`, Web Push VAPID, topics, Store & Forward hors-ligne, passerelle UnifiedPush et envoi serveur via `zb_push_key_...`).
 
 ### 3. Format Standardisé des Réponses
 Toutes les méthodes des SDKs retournent une structure prévisible `{ data, error }` afin d'éviter les exceptions non gérées et de garantir un typage strict :

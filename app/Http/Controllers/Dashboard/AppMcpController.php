@@ -24,8 +24,8 @@ class AppMcpController extends Controller
             'description' => 'Bonnes pratiques JS/TS/Node/Web : séparation zb_pub_/zb_sec_, typage depuis les schémas MCP, CRUD JSON1, Auth, Storage et ZenbaseBlob.',
         ],
         'zenbase-web-functions' => [
-            'title' => 'Web Functions PHP Serverless',
-            'description' => 'Règles de syntaxe strictes, référence $event/$context (database, storage, auth, env, mail, http anti-SSRF), restrictions du sandbox PHP, limite 5 s et déploiement/test via MCP.',
+            'title' => 'Web Functions Serverless (JS & PHP)',
+            'description' => 'Runtimes JavaScript (Node.js worker_threads, recommandé) et PHP 8.5 : signatures strictes, API event/context (database, storage, auth, env, mail, http anti-SSRF, realtime, push), sandbox, limite 5 s et déploiement/test via MCP.',
         ],
         'zenbase-mcp-workflow' => [
             'title' => 'Workflow opérationnel MCP',

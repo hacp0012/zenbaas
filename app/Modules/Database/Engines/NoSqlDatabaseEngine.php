@@ -3,6 +3,7 @@
 namespace App\Modules\Database\Engines;
 
 use App\Modules\Realtime\Services\RealtimePublisherService;
+use App\Services\DashboardRealtimeService;
 use App\Services\TenantManagerService;
 use Closure;
 use Illuminate\Database\ConnectionInterface;
@@ -940,6 +941,17 @@ class NoSqlDatabaseEngine
 
         $publisher = $this->realtimePublisher ?? app(RealtimePublisherService::class);
         $publisher->publishDbEvent($currentApp, $event, $collection, $record, $recordId);
+
+        app(DashboardRealtimeService::class)->notifyAppDashboard(
+            app: $currentApp,
+            topic: 'db',
+            event: $event,
+            payload: [
+                'collection' => $collection,
+                'record_id' => $recordId,
+            ],
+            throttleSeconds: 1,
+        );
     }
 
     /**

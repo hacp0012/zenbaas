@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $app_id
  * @property string $name
+ * @property string $runtime
  * @property string|null $description
  * @property string $code
  * @property array<string, string>|null $env_variables
@@ -23,13 +24,48 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['app_id', 'name', 'description', 'code', 'env_variables', 'logs', 'is_active'])]
+#[Fillable(['app_id', 'name', 'runtime', 'description', 'code', 'env_variables', 'logs', 'is_active'])]
 class AppFunction extends Model
 {
     /** @use HasFactory<AppFunctionFactory> */
     use HasFactory, HasUuids;
 
+    public const RUNTIME_PHP = 'php';
+
+    public const RUNTIME_JS = 'js';
+
+    /**
+     * @var array<int, string>
+     */
+    public const SUPPORTED_RUNTIMES = [
+        self::RUNTIME_PHP,
+        self::RUNTIME_JS,
+    ];
+
     protected $table = 'app_functions';
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'runtime' => self::RUNTIME_PHP,
+    ];
+
+    /**
+     * Determine whether this function uses the JavaScript runtime.
+     */
+    public function isJavaScript(): bool
+    {
+        return ($this->runtime ?: self::RUNTIME_PHP) === self::RUNTIME_JS;
+    }
+
+    /**
+     * Return the canonical source file extension for this function's runtime.
+     */
+    public function fileExtension(): string
+    {
+        return $this->isJavaScript() ? 'js' : 'php';
+    }
 
     /**
      * Create a new factory instance for the model.

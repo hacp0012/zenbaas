@@ -42,6 +42,38 @@ final session = await zb.auth.verifyOtp(
 );
 ```
 
+## Mot de passe oublié & réinitialisation (`forgotPassword` / `resetPassword`)
+
+Offrez à vos utilisateurs Flutter une récupération de mot de passe native par **code à 6 chiffres** (ou via lien `redirectUrl` sur Web / Deep Link) :
+
+```dart
+// 1. Demander l'envoi du code de réinitialisation (valable 15 minutes)
+final forgot = await zb.auth.forgotPassword(
+  'alex@example.com',
+  // Optionnel (Web / Deep Link) : redirectUrl: 'https://mon-app.com/reset-password',
+);
+
+// 2. (Optionnel) Vérifier le code avant d'afficher l'écran "Nouveau mot de passe"
+final check = await zb.auth.verifyPasswordReset(
+  email: 'alex@example.com',
+  code: '482910',
+);
+
+// 3. Réinitialiser le mot de passe et ouvrir automatiquement une nouvelle session
+final result = await zb.auth.resetPassword(
+  email: 'alex@example.com',
+  code: '482910',
+  newPassword: 'NewStrongPassword456!',
+  signIn: true, // défaut : true
+);
+
+if (result.isAuthenticated) {
+  print('Mot de passe réinitialisé pour ${result.user?.email}');
+}
+```
+
+> **Alternative via OTP :** un utilisateur qui vient de se connecter via `zb.auth.verifyOtp(...)` dispose d'une fenêtre de **10 minutes** pour appeler `zb.auth.updatePassword(newPassword: '...')` sans fournir `currentPassword`.
+
 ## Écoute réactive dans Flutter (`StreamBuilder`)
 
 `zb.auth.onAuthStateChange` expose un `Stream<ZenbaseAuthStateChange>` broadcast directement exploitable dans Flutter :

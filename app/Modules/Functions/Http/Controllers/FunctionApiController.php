@@ -24,7 +24,7 @@ class FunctionApiController extends Controller
         $functions = $app->functions()
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['name', 'description', 'is_active', 'created_at', 'updated_at']);
+            ->get(['name', 'runtime', 'description', 'is_active', 'created_at', 'updated_at']);
 
         return response()->json([
             'data' => $functions,

@@ -31,12 +31,15 @@ Route::prefix('v1')->middleware(['zenbase.log', 'zenbase.cors'])->group(function
         Route::match(['put', 'patch'], 'collections/{collection}/records/{recordId}', [DatabaseApiController::class, 'updateRecord'])->name('api.v1.records.update');
         Route::delete('collections/{collection}/records/{recordId}', [DatabaseApiController::class, 'destroyRecord'])->name('api.v1.records.destroy');
 
-        // Module Auth (Email/Password & OTP)
+        // Module Auth (Email/Password, OTP & Password Reset)
         Route::middleware(['throttle:zenbase-auth'])->group(function (): void {
             Route::post('auth/signup', [AuthApiController::class, 'signUp'])->name('api.v1.auth.signup');
             Route::post('auth/signin', [AuthApiController::class, 'signIn'])->name('api.v1.auth.signin');
             Route::post('auth/otp/send', [AuthApiController::class, 'sendOtp'])->name('api.v1.auth.otp.send');
             Route::post('auth/otp/verify', [AuthApiController::class, 'verifyOtp'])->name('api.v1.auth.otp.verify');
+            Route::post('auth/forgot-password', [AuthApiController::class, 'forgotPassword'])->name('api.v1.auth.forgot_password');
+            Route::post('auth/reset-password/verify', [AuthApiController::class, 'verifyPasswordReset'])->name('api.v1.auth.reset_password.verify');
+            Route::post('auth/reset-password', [AuthApiController::class, 'resetPassword'])->name('api.v1.auth.reset_password');
             Route::get('auth/user', [AuthApiController::class, 'me'])->name('api.v1.auth.me');
             Route::put('auth/password', [AuthApiController::class, 'updatePassword'])->name('api.v1.auth.password.update');
             Route::post('auth/signout', [AuthApiController::class, 'signOut'])->name('api.v1.auth.signout');

@@ -18,6 +18,7 @@ import {
     reply as replySupportMessage,
     store as storeSupportMessage,
 } from '@/actions/App/Http/Controllers/Dashboard/ClientSupportController';
+import { LiveStatusBadge } from '@/components/live-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,6 +38,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useLiveSync } from '@/hooks/use-live-sync';
 
 type SupportMessageListItem = {
     id: number;
@@ -138,6 +140,16 @@ export default function ClientSupportIndex({
     activeMessage: ActiveSupportMessage | null;
 }) {
     const [copiedEmail, setCopiedEmail] = useState(false);
+    const [liveEnabled, setLiveEnabled] = useState(true);
+
+    const liveSync = useLiveSync({
+        enabled: liveEnabled,
+        tokenUrl: '/dashboard/realtime/token',
+        channels: ['broadcast:support'],
+        onlyProps: ['messages', 'activeMessage'],
+        throttleMs: 400,
+        fallbackPollMs: 15000,
+    });
 
     const createForm = useForm({
         category: 'feature_request',
@@ -228,41 +240,50 @@ export default function ClientSupportIndex({
                         </p>
                     </div>
 
-                    {supportEmail && (
-                        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 px-3.5 py-2">
-                            <Mail className="size-4 text-emerald-600 dark:text-emerald-400" />
-                            <span className="font-mono text-xs font-medium">
-                                {supportEmail}
-                            </span>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 px-2 text-xs"
-                                onClick={handleCopySupportEmail}
-                            >
-                                {copiedEmail ? (
-                                    <Check className="size-3.5 text-emerald-500" />
-                                ) : (
-                                    <Copy className="size-3.5" />
-                                )}
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                className="h-7 px-2.5 text-xs"
-                                asChild
-                            >
-                                <a
-                                    href={`mailto:${supportEmail}?subject=${encodeURIComponent('[Zenbase] Demande de support')}`}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <LiveStatusBadge
+                            enabled={liveEnabled}
+                            status={liveSync.status}
+                            lastUpdatedAt={liveSync.lastUpdatedAt}
+                            isReloading={liveSync.isReloading}
+                            onToggle={() => setLiveEnabled((prev) => !prev)}
+                        />
+                        {supportEmail && (
+                            <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 px-3.5 py-2">
+                                <Mail className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                <span className="font-mono text-xs font-medium">
+                                    {supportEmail}
+                                </span>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 px-2 text-xs"
+                                    onClick={handleCopySupportEmail}
                                 >
-                                    <ExternalLink className="mr-1.5 size-3" />
-                                    Écrire par e-mail
-                                </a>
-                            </Button>
-                        </div>
-                    )}
+                                    {copiedEmail ? (
+                                        <Check className="size-3.5 text-emerald-500" />
+                                    ) : (
+                                        <Copy className="size-3.5" />
+                                    )}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    className="h-7 px-2.5 text-xs"
+                                    asChild
+                                >
+                                    <a
+                                        href={`mailto:${supportEmail}?subject=${encodeURIComponent('[Zenbase] Demande de support')}`}
+                                    >
+                                        <ExternalLink className="mr-1.5 size-3" />
+                                        Écrire par e-mail
+                                    </a>
+                                </Button>
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {/* New Message / Feature Request Form */}

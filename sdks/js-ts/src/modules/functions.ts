@@ -9,14 +9,14 @@ export class FunctionsModule {
     constructor(private readonly http: HttpClient) {}
 
     /**
-     * Liste les Web Functions PHP actives disponibles pour l'application courante.
+     * Liste les Web Functions (JavaScript & PHP) actives disponibles pour l'application courante.
      */
     public async list(): Promise<ZenbaseResponse<ZenbaseFunctionSummary[]>> {
         return this.http.request<ZenbaseFunctionSummary[]>('GET', '/functions');
     }
 
     /**
-     * Invoque une Web Function PHP serverless déployée sur Zenbase.
+     * Invoque une Web Function serverless (JavaScript Node.js ou PHP) déployée sur Zenbase.
      */
     public async invoke<TResponse = Record<string, unknown>>(
         functionName: string,

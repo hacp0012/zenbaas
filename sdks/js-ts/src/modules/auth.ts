@@ -3,9 +3,15 @@ import type {
     ZenbaseAuthEvent,
     ZenbaseAuthSession,
     ZenbaseAuthStateChangeCallback,
+    ZenbaseForgotPasswordOptions,
+    ZenbaseForgotPasswordResult,
     ZenbaseOtpDispatchResult,
+    ZenbaseResetPasswordParams,
+    ZenbaseResetPasswordResult,
     ZenbaseResponse,
     ZenbaseUser,
+    ZenbaseVerifyPasswordResetParams,
+    ZenbaseVerifyPasswordResetResult,
 } from '../types/index.js';
 
 export class AuthModule {
@@ -159,6 +165,113 @@ export class AuthModule {
         }
 
         return response;
+    }
+
+    /**
+     * Déclenche l'envoi d'un e-mail de réinitialisation de mot de passe (code à 6 chiffres + lien optionnel si `redirectUrl`).
+     */
+    public async forgotPassword(
+        email: string,
+        options: ZenbaseForgotPasswordOptions = {},
+    ): Promise<ZenbaseForgotPasswordResult> {
+        const body: Record<string, unknown> = { email };
+        if (options.redirectUrl) {
+            body.redirect_url = options.redirectUrl;
+        }
+
+        const response = await this.http.request<{
+            sent: boolean;
+            expires_in_minutes: number;
+        }>('POST', '/auth/forgot-password', { body });
+
+        return {
+            sent: Boolean(response.data?.sent),
+            expires_in_minutes: response.data?.expires_in_minutes ?? null,
+            data: response.data,
+            error: response.error,
+        };
+    }
+
+    /**
+     * Vérifie la validité d'un code à 6 chiffres ou d'un jeton de lien de réinitialisation sans le consommer.
+     */
+    public async verifyPasswordReset(
+        params: ZenbaseVerifyPasswordResetParams,
+    ): Promise<ZenbaseVerifyPasswordResetResult> {
+        const body: Record<string, unknown> = {};
+        if (params.email) {
+            body.email = params.email;
+        }
+        if (params.code) {
+            body.code = params.code;
+        }
+        if (params.token) {
+            body.token = params.token;
+        }
+
+        const response = await this.http.request<{
+            valid: boolean;
+            email: string;
+            expires_at: string | null;
+        }>('POST', '/auth/reset-password/verify', { body });
+
+        return {
+            valid: Boolean(response.data?.valid),
+            email: response.data?.email ?? null,
+            expires_at: response.data?.expires_at ?? null,
+            data: response.data,
+            error: response.error,
+        };
+    }
+
+    /**
+     * Réinitialise le mot de passe avec un code à 6 chiffres (`email` + `code`) ou un jeton de lien (`token`).
+     * Par défaut (`signIn: true`), ouvre automatiquement une nouvelle session authentifiée.
+     */
+    public async resetPassword(
+        params: ZenbaseResetPasswordParams,
+    ): Promise<ZenbaseResetPasswordResult> {
+        const body: Record<string, unknown> = {
+            new_password: params.newPassword,
+        };
+        if (params.email) {
+            body.email = params.email;
+        }
+        if (params.code) {
+            body.code = params.code;
+        }
+        if (params.token) {
+            body.token = params.token;
+        }
+        if (params.signIn !== undefined) {
+            body.sign_in = params.signIn;
+        }
+
+        const response = await this.http.request<{
+            reset: boolean;
+            user: ZenbaseUser;
+            token: string | null;
+        }>('POST', '/auth/reset-password', { body });
+
+        if (response.data?.reset) {
+            if (response.data.token) {
+                this.http.setUserToken(response.data.token);
+                this.currentUser = response.data.user;
+                this.emit('SIGNED_IN');
+            } else {
+                this.http.setUserToken(null);
+                this.currentUser = null;
+                this.emit('SIGNED_OUT');
+            }
+        }
+
+        return {
+            reset: Boolean(response.data?.reset),
+            user: response.data?.user ?? null,
+            token: response.data?.token ?? null,
+            data: response.data,
+            error: response.error,
+        };
     }
 
     /**

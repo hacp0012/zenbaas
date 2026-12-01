@@ -11,6 +11,7 @@ import {
     Layers,
     LayoutList,
     Plus,
+    RefreshCw,
     Search,
     Settings2,
     ShieldAlert,
@@ -22,6 +23,7 @@ import { useMemo, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { CollectionRulesDialog } from '@/components/collection-rules-dialog';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
+import { LiveStatusBadge } from '@/components/live-status-badge';
 import { MonacoCodeEditor } from '@/components/monaco-code-editor';
 import { PrismCodeBlock } from '@/components/prism-code-block';
 import { ResizableJsonEditor } from '@/components/resizable-json-editor';
@@ -37,6 +39,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useLiveSync } from '@/hooks/use-live-sync';
 import ClientAppLayout from '@/layouts/client-app-layout';
 import { dashboard } from '@/routes';
 import type {
@@ -363,6 +366,37 @@ export default function ClientAppDatabase({
 
     // Security rules modal state
     const [rulesModalOpen, setRulesModalOpen] = useState(false);
+    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [liveEnabled, setLiveEnabled] = useState(false);
+
+    const liveSync = useLiveSync({
+        enabled: liveEnabled,
+        tokenUrl: `/dashboard/apps/${app.id}/dashboard-realtime/token`,
+        channels: ['broadcast:db'],
+        onlyProps: [
+            'collections',
+            'activeCollection',
+            'records',
+            'pagination',
+            'databaseSettings',
+        ],
+        throttleMs: 500,
+        fallbackPollMs: 10000,
+    });
+
+    function handleRefreshDatabase() {
+        router.reload({
+            only: [
+                'collections',
+                'activeCollection',
+                'records',
+                'pagination',
+                'databaseSettings',
+            ],
+            onStart: () => setIsRefreshing(true),
+            onFinish: () => setIsRefreshing(false),
+        });
+    }
 
     function handleToggleDefaultPolicy(policy: 'open' | 'deny') {
         router.put(
@@ -739,6 +773,26 @@ export default function ClientAppDatabase({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <LiveStatusBadge
+                            enabled={liveEnabled}
+                            status={liveSync.status}
+                            lastUpdatedAt={liveSync.lastUpdatedAt}
+                            isReloading={liveSync.isReloading}
+                            onToggle={() => setLiveEnabled((prev) => !prev)}
+                        />
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isRefreshing}
+                            onClick={handleRefreshDatabase}
+                            title="Actualiser les collections et les documents"
+                        >
+                            <RefreshCw
+                                className={`mr-1.5 size-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
+                            />
+                            Refresh
+                        </Button>
                         <div className="flex items-center gap-1 rounded-lg border bg-muted/30 p-0.5 text-[11px]">
                             <button
                                 type="button"

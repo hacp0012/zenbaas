@@ -44,4 +44,29 @@ return [
         'default_max_payload_kb' => max(1, (int) env('ZENBASE_REALTIME_DEFAULT_MAX_PAYLOAD_KB', 32)),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Serverless Web Functions (Multi-Runtime: PHP & Node.js worker_threads)
+    |--------------------------------------------------------------------------
+    |
+    | JavaScript Web Functions execute on the existing Node.js Realtime server
+    | inside isolated worker_threads with a Suspend/Resume HMAC-signed RPC
+    | bridge back to Laravel's ZenbaseFunctionContext.
+    |
+    */
+
+    'functions' => [
+        'js_enabled' => filter_var(
+            env('ZENBASE_JS_FUNCTIONS_ENABLED', true),
+            FILTER_VALIDATE_BOOLEAN,
+        ),
+        'js_runner_url' => rtrim(
+            (string) env('ZENBASE_JS_FUNCTIONS_URL', env('ZENBASE_REALTIME_INTERNAL_URL', 'http://127.0.0.1:6002')),
+            '/',
+        ),
+        'js_runner_secret' => (string) env('ZENBASE_JS_FUNCTIONS_SECRET', env('ZENBASE_REALTIME_SECRET', '')),
+        'js_timeout_ms' => max(250, min(30000, (int) env('ZENBASE_JS_FUNCTIONS_TIMEOUT_MS', 5000))),
+        'js_max_rpc_rounds' => max(1, min(100, (int) env('ZENBASE_JS_FUNCTIONS_MAX_RPC_ROUNDS', 25))),
+    ],
+
 ];

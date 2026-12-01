@@ -482,6 +482,15 @@ test('mcp resources and prompts return app metadata, schemas, stubs, docs, and g
         'goal' => 'Synchroniser les commandes',
     ])->assertOk()
         ->assertSee('sync-orders')
+        ->assertSee('zenbase://docs/function-js-stubs')
+        ->assertSee('context.database');
+
+    ZenbaseAppServer::prompt(BuildWebFunctionPrompt::class, [
+        'function_name' => 'sync-orders-php',
+        'goal' => 'Synchroniser les commandes en PHP',
+        'runtime' => 'php',
+    ])->assertOk()
+        ->assertSee('sync-orders-php')
         ->assertSee('zenbase://docs/function-stubs')
         ->assertSee('$context->database');
 
@@ -532,7 +541,7 @@ test('mcp resources and prompts return app metadata, schemas, stubs, docs, and g
         ->assertDontSee('whsec_super_secret_never_leak')
         ->assertDontSee('tok_hidden_value');
 
-    expect(ZenbaseAppServer::resourceCatalog())->toHaveCount(10);
+    expect(ZenbaseAppServer::resourceCatalog())->toHaveCount(11);
     expect(ZenbaseAppServer::promptCatalog())->toHaveCount(11);
 
     app(TenantManagerService::class)->deleteDatabase($app);

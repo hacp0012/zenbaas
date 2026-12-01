@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\App;
 use App\Models\AppLog;
+use App\Models\PlatformSetting;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -38,6 +39,52 @@ class AppLogService
     ];
 
     /**
+     * Determine whether logging is enabled for a given module source (fast cached check).
+     */
+    public function isSourceEnabled(string $source): bool
+    {
+        $logging = PlatformSetting::loggingSettings();
+
+        if (! $logging['log_level_info'] && ! $logging['log_level_warning'] && ! $logging['log_level_error']) {
+            return false;
+        }
+
+        return match ($source) {
+            AppLog::SOURCE_AUTH => $logging['log_auth_events'],
+            AppLog::SOURCE_STORAGE => $logging['log_storage_events'],
+            AppLog::SOURCE_FUNCTIONS => $logging['log_function_executions'],
+            AppLog::SOURCE_MCP => $logging['log_mcp_requests'],
+            default => $logging['log_api_requests'],
+        };
+    }
+
+    /**
+     * Determine whether a log entry for the given source and severity level should be persisted.
+     */
+    public function shouldRecord(string $source, string $level): bool
+    {
+        $logging = PlatformSetting::loggingSettings();
+
+        $levelAllowed = match ($level) {
+            AppLog::LEVEL_ERROR => $logging['log_level_error'],
+            AppLog::LEVEL_WARNING => $logging['log_level_warning'],
+            default => $logging['log_level_info'],
+        };
+
+        if (! $levelAllowed) {
+            return false;
+        }
+
+        return match ($source) {
+            AppLog::SOURCE_AUTH => $logging['log_auth_events'],
+            AppLog::SOURCE_STORAGE => $logging['log_storage_events'],
+            AppLog::SOURCE_FUNCTIONS => $logging['log_function_executions'],
+            AppLog::SOURCE_MCP => $logging['log_mcp_requests'],
+            default => $logging['log_api_requests'],
+        };
+    }
+
+    /**
      * Persist a sanitized per-application log entry with bounded retention.
      *
      * @param  array<string, mixed>  $context
@@ -61,6 +108,10 @@ class AppLogService
         $normalizedSource = in_array($source, AppLog::SOURCES, true) ? $source : AppLog::SOURCE_API;
         $normalizedLevel = in_array($level, AppLog::LEVELS, true) ? $level : AppLog::LEVEL_INFO;
 
+        if (! $this->shouldRecord($normalizedSource, $normalizedLevel)) {
+            return null;
+        }
+
         try {
             $sanitizedContext = $this->sanitizeContext($context);
 
@@ -83,6 +134,17 @@ class AppLogService
             if ($forcePrune || random_int(1, 20) === 1) {
                 $this->pruneForApp($appId);
             }
+
+            app(DashboardRealtimeService::class)->notifyAppDashboard(
+                app: $appId,
+                topic: 'logs',
+                event: "log.{$normalizedSource}",
+                payload: [
+                    'source' => $normalizedSource,
+                    'level' => $normalizedLevel,
+                ],
+                throttleSeconds: 2,
+            );
 
             return $entry;
         } catch (Throwable) {

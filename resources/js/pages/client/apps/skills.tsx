@@ -13,6 +13,7 @@ import {
     downloadSkillsBundle,
 } from '@/actions/App/Http/Controllers/Dashboard/AppMcpController';
 import { mcp as showMcpPage } from '@/actions/App/Http/Controllers/Dashboard/ClientAppController';
+import { FloatingSidePanel } from '@/components/floating-side-panel';
 import { PrismCodeBlock } from '@/components/prism-code-block';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,14 +24,6 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { dashboard } from '@/routes';
 import type { ZenbaseAgentSkillInfo, ZenbaseApp } from '@/types';
 
@@ -55,6 +48,11 @@ const AGENT_SKILL_PATHS = [
     },
 ];
 
+type SkillsPanelState =
+    | { type: 'guide' }
+    | { type: 'preview'; skill: ZenbaseAgentSkillInfo }
+    | null;
+
 export default function ClientAppSkills({
     app,
     mcpSkills = [],
@@ -62,8 +60,7 @@ export default function ClientAppSkills({
     app: ZenbaseApp;
     mcpSkills?: ZenbaseAgentSkillInfo[];
 }) {
-    const [previewSkill, setPreviewSkill] =
-        useState<ZenbaseAgentSkillInfo | null>(null);
+    const [panelState, setPanelState] = useState<SkillsPanelState>(null);
 
     return (
         <>
@@ -84,10 +81,22 @@ export default function ClientAppSkills({
                                     <code className="font-mono text-xs">
                                         @hacp0012/zenbase-sdk
                                     </code>
-                                    , les Web Functions PHP et le serveur MCP.
+                                    , les Web Functions (JS &amp; PHP) et le
+                                    serveur MCP.
                                 </CardDescription>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        setPanelState({ type: 'guide' })
+                                    }
+                                >
+                                    <Terminal className="mr-1.5 size-3.5 text-emerald-600 dark:text-emerald-400" />
+                                    Guide d&apos;installation
+                                </Button>
                                 <Button asChild size="sm" variant="outline">
                                     <Link href={showMcpPage.url(app.id)}>
                                         <Plug className="mr-1.5 size-3.5" />
@@ -136,7 +145,10 @@ export default function ClientAppSkills({
                                             variant="outline"
                                             className="flex-1"
                                             onClick={() =>
-                                                setPreviewSkill(skill)
+                                                setPanelState({
+                                                    type: 'preview',
+                                                    skill,
+                                                })
                                             }
                                         >
                                             <Eye className="mr-1.5 size-3.5" />
@@ -163,23 +175,92 @@ export default function ClientAppSkills({
                         </div>
                     </CardContent>
                 </Card>
+            </div>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2 text-base">
-                            <Terminal className="size-4 text-emerald-600" />
-                            Installation dans votre projet client
-                        </CardTitle>
-                        <CardDescription>
+            {/* Panneau latéral flottant : Guide d'installation & Aperçu SKILL.md */}
+            <FloatingSidePanel
+                open={panelState !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setPanelState(null);
+                    }
+                }}
+                storageKey="skills-drawer"
+                defaultWidth={680}
+                icon={
+                    panelState?.type === 'preview' ? (
+                        <BookOpen className="size-4" />
+                    ) : (
+                        <Terminal className="size-4" />
+                    )
+                }
+                title={
+                    panelState?.type === 'preview' ? (
+                        <span className="font-mono text-sm">
+                            {panelState.skill.target_path}
+                        </span>
+                    ) : (
+                        'Installation dans votre projet client'
+                    )
+                }
+                description={
+                    panelState?.type === 'preview' ? (
+                        panelState.skill.description
+                    ) : (
+                        <>
                             Décompressez{' '}
-                            <code className="font-mono text-xs">
+                            <code className="font-mono">
                                 zenbase-skills.zip
                             </code>{' '}
                             dans le répertoire skills de votre assistant IA.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="grid gap-3 md:grid-cols-3">
+                        </>
+                    )
+                }
+                footer={
+                    panelState?.type === 'preview' ? (
+                        <>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setPanelState(null)}
+                            >
+                                Fermer
+                            </Button>
+                            <Button asChild size="sm">
+                                <a
+                                    href={downloadSkill.url(
+                                        panelState.skill.slug,
+                                    )}
+                                >
+                                    <Download className="mr-1.5 size-3.5" />
+                                    Télécharger SKILL.md
+                                </a>
+                            </Button>
+                        </>
+                    ) : (
+                        <>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setPanelState(null)}
+                            >
+                                Fermer
+                            </Button>
+                            <Button asChild size="sm">
+                                <a href={downloadSkillsBundle.url()}>
+                                    <FolderArchive className="mr-1.5 size-3.5" />
+                                    Télécharger zenbase-skills.zip
+                                </a>
+                            </Button>
+                        </>
+                    )
+                }
+            >
+                {panelState?.type === 'guide' && (
+                    <div className="space-y-4">
+                        <div className="grid gap-3">
                             {AGENT_SKILL_PATHS.map((target) => (
                                 <div
                                     key={target.client}
@@ -202,58 +283,26 @@ export default function ClientAppSkills({
 
                         <PrismCodeBlock
                             language="bash"
-                            title="Exemple d'installation rapide (Antigravity)"
+                            title="Installation recommandée via CLI Node.js (@hacp0012/zenbase-skills)"
+                            code={`# Mode interactif (sélection guidée des agents et skills)\nnpx @hacp0012/zenbase-skills\n\n# Mode direct / automatisé (CI & scripts)\nnpx @hacp0012/zenbase-skills --all --agents antigravity,claude --yes`}
+                        />
+
+                        <PrismCodeBlock
+                            language="bash"
+                            title="Alternative manuelle par archive ZIP (Antigravity)"
                             code={`mkdir -p .agents/skills\nunzip zenbase-skills.zip -d .agents/skills`}
                         />
-                    </CardContent>
-                </Card>
-            </div>
+                    </div>
+                )}
 
-            <Dialog
-                open={previewSkill !== null}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setPreviewSkill(null);
-                    }
-                }}
-            >
-                <DialogContent className="max-w-3xl">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 font-mono text-sm">
-                            <BookOpen className="size-4 text-emerald-600" />
-                            {previewSkill?.target_path}
-                        </DialogTitle>
-                        <DialogDescription>
-                            {previewSkill?.description}
-                        </DialogDescription>
-                    </DialogHeader>
-                    {previewSkill && (
-                        <PrismCodeBlock
-                            code={previewSkill.content}
-                            language="markdown"
-                            title={`${previewSkill.slug}/SKILL.md`}
-                            maxHeight="60vh"
-                        />
-                    )}
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setPreviewSkill(null)}
-                        >
-                            Fermer
-                        </Button>
-                        {previewSkill && (
-                            <Button asChild>
-                                <a href={downloadSkill.url(previewSkill.slug)}>
-                                    <Download className="mr-1.5 size-3.5" />
-                                    Télécharger SKILL.md
-                                </a>
-                            </Button>
-                        )}
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                {panelState?.type === 'preview' && (
+                    <PrismCodeBlock
+                        code={panelState.skill.content}
+                        language="markdown"
+                        title={`${panelState.skill.slug}/SKILL.md`}
+                    />
+                )}
+            </FloatingSidePanel>
         </>
     );
 }

@@ -4,6 +4,7 @@ import {
     AlertTriangle,
     Bot,
     Clock,
+    Code2,
     Cpu,
     FolderOpen,
     Gauge,
@@ -14,8 +15,10 @@ import {
     ShieldCheck,
     Users,
 } from 'lucide-react';
+import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { updateRateLimits } from '@/actions/App/Http/Controllers/Dashboard/AppSettingsController';
+import { FloatingSidePanel } from '@/components/floating-side-panel';
 import { PrismCodeBlock } from '@/components/prism-code-block';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -167,6 +170,8 @@ export default function ClientAppRateLimits({
         function_http_timeout_seconds: rateLimits.function_http_timeout_seconds,
     });
 
+    const [http429PanelOpen, setHttp429PanelOpen] = useState(false);
+
     function handleSave(e: FormEvent) {
         e.preventDefault();
         form.submit(updateRateLimits(app.id), {
@@ -212,21 +217,35 @@ export default function ClientAppRateLimits({
                         <p className="text-xs text-muted-foreground">
                             Ajustez les plafonds de requêtes API, Auth, Storage,
                             MCP ainsi que les quotas d&apos;envoi d&apos;e-mails
-                            et d&apos;appels HTTPS sortants de vos Web Functions.
+                            et d&apos;appels HTTPS sortants de vos Web
+                            Functions.
                         </p>
                     </div>
-                    <Badge
-                        variant={rateLimits.enabled ? 'default' : 'secondary'}
-                        className={
-                            rateLimits.enabled
-                                ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
-                                : ''
-                        }
-                    >
-                        {rateLimits.enabled
-                            ? `Actif · ${rateLimits.api_per_minute} req/min`
-                            : 'Désactivé'}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                            variant={
+                                rateLimits.enabled ? 'default' : 'secondary'
+                            }
+                            className={
+                                rateLimits.enabled
+                                    ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                                    : ''
+                            }
+                        >
+                            {rateLimits.enabled
+                                ? `Actif · ${rateLimits.api_per_minute} req/min`
+                                : 'Désactivé'}
+                        </Badge>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setHttp429PanelOpen(true)}
+                        >
+                            <Code2 className="mr-1.5 size-3.5 text-emerald-600 dark:text-emerald-400" />
+                            Référence HTTP 429
+                        </Button>
+                    </div>
                 </div>
 
                 <form onSubmit={handleSave} className="space-y-10">
@@ -467,9 +486,13 @@ export default function ClientAppRateLimits({
                             </h3>
                             <p className="mt-0.5 text-xs text-muted-foreground">
                                 Limites appliquées directement à{' '}
-                                <code className="font-mono">$context-&gt;mail</code>{' '}
+                                <code className="font-mono">
+                                    $context-&gt;mail
+                                </code>{' '}
                                 et{' '}
-                                <code className="font-mono">$context-&gt;http</code>{' '}
+                                <code className="font-mono">
+                                    $context-&gt;http
+                                </code>{' '}
                                 dans le sandbox PHP.
                             </p>
                         </div>
@@ -590,24 +613,43 @@ export default function ClientAppRateLimits({
                         </Button>
                     </div>
                 </form>
+            </div>
 
-                {/* Compact HTTP 429 Reference (Clean vertical section without heavy boxes) */}
-                <section className="space-y-4 border-t border-border/60 pt-8">
-                    <div className="space-y-1">
-                        <h3 className="flex items-center gap-2 text-sm font-semibold">
-                            <ShieldCheck className="size-4 text-muted-foreground" />
-                            Comportement HTTP 429
-                        </h3>
-                        <p className="text-xs text-muted-foreground">
-                            En-têtes standards renvoyés (
-                            <code className="font-mono">X-RateLimit-Limit</code>,{' '}
-                            <code className="font-mono">
-                                X-RateLimit-Remaining
-                            </code>
-                            , <code className="font-mono">Retry-After</code>) et
-                            enveloppe JSON lorsqu&apos;un seuil par minute est
-                            dépassé.
+            {/* Panneau latéral flottant : Référence HTTP 429 */}
+            <FloatingSidePanel
+                open={http429PanelOpen}
+                onOpenChange={setHttp429PanelOpen}
+                storageKey="rate-limits-429"
+                defaultWidth={560}
+                icon={<ShieldCheck className="size-4" />}
+                title="Comportement HTTP 429"
+                description="En-têtes standards et enveloppe JSON renvoyés lorsqu'un seuil par minute est dépassé."
+            >
+                <div className="space-y-4">
+                    <div className="rounded-xl border border-dashed bg-muted/30 p-3.5 text-xs text-muted-foreground">
+                        <p className="font-semibold text-foreground">
+                            En-têtes HTTP renvoyés
                         </p>
+                        <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                            <li>
+                                <code className="font-mono text-foreground">
+                                    X-RateLimit-Limit
+                                </code>{' '}
+                                : quota maximal autorisé par minute.
+                            </li>
+                            <li>
+                                <code className="font-mono text-foreground">
+                                    X-RateLimit-Remaining
+                                </code>{' '}
+                                : nombre de requêtes restantes dans la fenêtre.
+                            </li>
+                            <li>
+                                <code className="font-mono text-foreground">
+                                    Retry-After
+                                </code>{' '}
+                                : délai en secondes avant la réinitialisation.
+                            </li>
+                        </ul>
                     </div>
 
                     <PrismCodeBlock
@@ -615,8 +657,8 @@ export default function ClientAppRateLimits({
                         title="Réponse HTTP 429 Too Many Requests"
                         code={sample429Json}
                     />
-                </section>
-            </div>
+                </div>
+            </FloatingSidePanel>
         </>
     );
 }

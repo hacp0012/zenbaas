@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
+    Code2,
     Copy,
     Download,
     Eye,
@@ -16,6 +17,7 @@ import {
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
+import { FloatingSidePanel } from '@/components/floating-side-panel';
 import { PrismCodeBlock } from '@/components/prism-code-block';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -35,16 +37,39 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { dashboard } from '@/routes';
-import type { ZenbaseApp } from '@/types';
+import type { ZenbaseApp, ZenbaseFunctionRuntime } from '@/types';
 
 type EnvEntry = {
     key: string;
     value: string;
 };
 
-function recordToEntries(rec: Record<string, string> | null | undefined): EnvEntry[] {
+function getRuntimeMeta(runtime?: ZenbaseFunctionRuntime | null) {
+    if (runtime === 'js') {
+        return {
+            runtime: 'js' as const,
+            ext: 'js',
+            shortLabel: 'JS',
+            fullLabel: 'JavaScript · Node.js',
+            envExpr: 'context.env',
+            badgeClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+        };
+    }
+
+    return {
+        runtime: 'php' as const,
+        ext: 'php',
+        shortLabel: 'PHP',
+        fullLabel: 'PHP 8.5',
+        envExpr: '$context->env',
+        badgeClass: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
+    };
+}
+
+function recordToEntries(
+    rec: Record<string, string> | null | undefined,
+): EnvEntry[] {
     if (!rec) {
         return [];
     }
@@ -76,11 +101,27 @@ export default function ClientAppFunctionEnv({
 }) {
     const functions = app.functions ?? [];
 
-    const [selectedScope, setSelectedScope] = useState<'global' | string>(
-        'global',
+    const initialTargetFn = (() => {
+        if (typeof window === 'undefined') {
+            return null;
+        }
+        const fnParam = new URLSearchParams(window.location.search).get(
+            'function',
+        );
+        if (!fnParam) {
+            return null;
+        }
+
+        return functions.find((f) => f.id === fnParam) ?? null;
+    })();
+
+    const [selectedScope, setSelectedScope] = useState<string>(
+        () => initialTargetFn?.id ?? 'global',
     );
     const [entries, setEntries] = useState<EnvEntry[]>(() =>
-        recordToEntries(globalEnv),
+        recordToEntries(
+            initialTargetFn ? initialTargetFn.env_variables : globalEnv,
+        ),
     );
     const [newKey, setNewKey] = useState('');
     const [newValue, setNewValue] = useState('');
@@ -89,10 +130,22 @@ export default function ClientAppFunctionEnv({
     );
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [importModalOpen, setImportModalOpen] = useState(false);
+    const [examplePanelOpen, setExamplePanelOpen] = useState(false);
+    const [exampleRuntime, setExampleRuntime] =
+        useState<ZenbaseFunctionRuntime>(() => {
+            if (initialTargetFn) {
+                return initialTargetFn.runtime === 'js' ? 'js' : 'php';
+            }
+
+            return functions.length > 0 &&
+                functions.every((f) => f.runtime !== 'js')
+                ? 'php'
+                : 'js';
+        });
     const [rawDotEnvText, setRawDotEnvText] = useState('');
     const [confirmClearAllOpen, setConfirmClearAllOpen] = useState(false);
 
-    function handleSelectScope(nextScope: 'global' | string) {
+    function handleSelectScope(nextScope: string) {
         setSelectedScope(nextScope);
         setRevealedKeys({});
         if (nextScope === 'global') {
@@ -100,6 +153,9 @@ export default function ClientAppFunctionEnv({
         } else {
             const targetFn = functions.find((f) => f.id === nextScope);
             setEntries(recordToEntries(targetFn?.env_variables ?? {}));
+            if (targetFn) {
+                setExampleRuntime(targetFn.runtime === 'js' ? 'js' : 'php');
+            }
         }
     }
 
@@ -195,10 +251,14 @@ export default function ClientAppFunctionEnv({
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
+        const activeFnForExport =
+            selectedScope !== 'global'
+                ? (functions.find((f) => f.id === selectedScope) ?? null)
+                : null;
         a.download =
             selectedScope === 'global'
                 ? `${app.name.toLowerCase().replace(/\s+/g, '-')}.env`
-                : `function-${selectedScope.slice(0, 6)}.env`;
+                : `${activeFnForExport?.name ?? `function-${selectedScope.slice(0, 6)}`}.env`;
         a.click();
         URL.revokeObjectURL(url);
     }
@@ -215,8 +275,25 @@ export default function ClientAppFunctionEnv({
 
     const activeFunctionObj =
         selectedScope !== 'global'
-            ? functions.find((f) => f.id === selectedScope) ?? null
+            ? (functions.find((f) => f.id === selectedScope) ?? null)
             : null;
+    const activeRuntimeMeta = activeFunctionObj
+        ? getRuntimeMeta(activeFunctionObj.runtime)
+        : null;
+    const ideTargetHref = activeFunctionObj
+        ? `/dashboard/apps/${app.id}/functions/editor/${activeFunctionObj.id}`
+        : `/dashboard/apps/${app.id}/functions/editor`;
+
+    const jsUsageExample =
+        entries.length > 0
+            ? `export default async function (event, context) {\n    // Lecture de vos variables d'environnement :\n${entries
+                  .slice(0, 4)
+                  .map(
+                      (e) =>
+                          `    const ${e.key.toLowerCase()} = context.env.${e.key} ?? null;`,
+                  )
+                  .join('\n')}\n}`
+            : `export default async function (event, context) {\n    const apiKey = context.env.STRIPE_SECRET_KEY ?? null;\n}`;
 
     const phpUsageExample =
         entries.length > 0
@@ -243,13 +320,15 @@ export default function ClientAppFunctionEnv({
                             </Link>
                         </Button>
                         <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <SlidersHorizontal className="size-4 text-amber-500" />
                                 <h2 className="text-base font-bold">
                                     Gestionnaire des Variables
                                     d&apos;Environnement (
                                     <code className="font-mono text-xs">
-                                        $context-&gt;env
+                                        {activeRuntimeMeta
+                                            ? activeRuntimeMeta.envExpr
+                                            : 'context.env / $context->env'}
                                     </code>
                                     )
                                 </h2>
@@ -257,12 +336,23 @@ export default function ClientAppFunctionEnv({
                             <p className="text-xs text-muted-foreground">
                                 Configurez des secrets globaux partagés entre
                                 toutes vos Web Functions ou des variables
-                                propres à chaque fonction PHP.
+                                propres à chaque fonction (JavaScript ou PHP).
                             </p>
                         </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setExamplePanelOpen(true)}
+                        >
+                            <Code2 className="mr-1.5 size-3.5 text-emerald-600 dark:text-emerald-400" />
+                            {activeRuntimeMeta
+                                ? `Exemple ${activeRuntimeMeta.shortLabel}`
+                                : 'Exemples JS / PHP'}
+                        </Button>
                         <Button
                             type="button"
                             size="sm"
@@ -283,11 +373,11 @@ export default function ClientAppFunctionEnv({
                             Exporter .env
                         </Button>
                         <Button asChild size="sm">
-                            <Link
-                                href={`/dashboard/apps/${app.id}/functions/editor`}
-                            >
+                            <Link href={ideTargetHref}>
                                 <TerminalSquare className="mr-1.5 size-3.5" />
-                                Ouvrir l&apos;IDE PHP
+                                {activeFunctionObj && activeRuntimeMeta
+                                    ? `Ouvrir ${activeFunctionObj.name}.${activeRuntimeMeta.ext}`
+                                    : "Ouvrir l'IDE"}
                             </Link>
                         </Button>
                     </div>
@@ -330,17 +420,21 @@ export default function ClientAppFunctionEnv({
                                         Functions
                                     </div>
                                 </div>
-                                <Badge variant="secondary" className="font-mono">
+                                <Badge
+                                    variant="secondary"
+                                    className="font-mono"
+                                >
                                     {Object.keys(globalEnv).length}
                                 </Badge>
                             </button>
 
                             <div className="pt-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                                Par Fonction PHP ({functions.length})
+                                Par Fonction ({functions.length})
                             </div>
 
                             {functions.map((fn) => {
                                 const isSelected = selectedScope === fn.id;
+                                const fnMeta = getRuntimeMeta(fn.runtime);
                                 const count = Object.keys(
                                     fn.env_variables ?? {},
                                 ).length;
@@ -350,32 +444,36 @@ export default function ClientAppFunctionEnv({
                                         key={fn.id}
                                         type="button"
                                         onClick={() => handleSelectScope(fn.id)}
-                                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left font-mono text-xs transition ${
+                                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left font-mono text-xs transition ${
                                             isSelected
                                                 ? 'bg-primary text-primary-foreground shadow-xs'
                                                 : 'hover:bg-muted'
                                         }`}
                                     >
-                                        <span className="truncate">
-                                            {fn.name}.php
+                                        <span className="min-w-0 truncate">
+                                            {fn.name}.{fnMeta.ext}
                                         </span>
-                                        <Badge
-                                            variant="secondary"
-                                            className="font-mono text-[10px]"
-                                        >
-                                            {count}
-                                        </Badge>
+                                        <span className="flex shrink-0 items-center gap-1.5">
+                                            <Badge
+                                                variant="secondary"
+                                                className={`h-4 px-1.5 font-mono text-[9px] font-semibold uppercase ${
+                                                    isSelected
+                                                        ? 'bg-primary-foreground/20 text-primary-foreground'
+                                                        : fnMeta.badgeClass
+                                                }`}
+                                            >
+                                                {fnMeta.shortLabel}
+                                            </Badge>
+                                            <Badge
+                                                variant="secondary"
+                                                className="font-mono text-[10px]"
+                                            >
+                                                {count}
+                                            </Badge>
+                                        </span>
                                     </button>
                                 );
                             })}
-
-                            <div className="pt-4">
-                                <PrismCodeBlock
-                                    code={phpUsageExample}
-                                    language="php"
-                                    title="Exemple d'accès dans votre fonction PHP"
-                                />
-                            </div>
                         </CardContent>
                     </Card>
 
@@ -384,15 +482,43 @@ export default function ClientAppFunctionEnv({
                         <CardHeader className="pb-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                    <CardTitle className="flex items-center gap-2 text-base">
+                                    <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                                         <KeyRound className="size-4 text-emerald-600" />
-                                        {selectedScope === 'global'
-                                            ? "Variables Globales de l'Application"
-                                            : `Variables de la fonction « ${activeFunctionObj?.name ?? ''}.php »`}
+                                        {selectedScope === 'global' ||
+                                        !activeFunctionObj ||
+                                        !activeRuntimeMeta ? (
+                                            "Variables Globales de l'Application"
+                                        ) : (
+                                            <>
+                                                <span>
+                                                    Variables de la fonction «{' '}
+                                                    {activeFunctionObj.name}.
+                                                    {activeRuntimeMeta.ext} »
+                                                </span>
+                                                <Badge
+                                                    variant="secondary"
+                                                    className={`h-5 px-2 font-mono text-[10px] font-semibold ${activeRuntimeMeta.badgeClass}`}
+                                                >
+                                                    {
+                                                        activeRuntimeMeta.fullLabel
+                                                    }
+                                                </Badge>
+                                            </>
+                                        )}
                                     </CardTitle>
                                     <CardDescription className="text-xs">
-                                        Ajoutez, modifiez, masquez ou copiez vos
-                                        clés secrètes et paramètres.
+                                        {activeRuntimeMeta ? (
+                                            <>
+                                                Accessibles dans cette fonction
+                                                via{' '}
+                                                <code className="font-mono">
+                                                    {activeRuntimeMeta.envExpr}
+                                                </code>{' '}
+                                                (surcharge les secrets globaux).
+                                            </>
+                                        ) : (
+                                            'Ajoutez, modifiez, masquez ou copiez vos clés secrètes et paramètres partagés (JS et PHP).'
+                                        )}
                                     </CardDescription>
                                 </div>
 
@@ -572,6 +698,76 @@ export default function ClientAppFunctionEnv({
                 </div>
             </div>
 
+            {/* Panneau latéral flottant : Exemple d'accès JS & PHP */}
+            <FloatingSidePanel
+                open={examplePanelOpen}
+                onOpenChange={setExamplePanelOpen}
+                storageKey="function-env-example"
+                defaultWidth={560}
+                icon={<Code2 className="size-4" />}
+                title="Accès aux variables dans vos Web Functions"
+                description="Lisez vos secrets globaux ou locaux via context.env (JS) ou $context->env (PHP)."
+            >
+                <div className="space-y-4">
+                    <div className="inline-flex rounded-lg border bg-muted/40 p-0.5 text-xs">
+                        <button
+                            type="button"
+                            onClick={() => setExampleRuntime('js')}
+                            className={`rounded-md px-2.5 py-1 font-medium transition ${
+                                exampleRuntime === 'js'
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            JavaScript (Node.js)
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setExampleRuntime('php')}
+                            className={`rounded-md px-2.5 py-1 font-medium transition ${
+                                exampleRuntime === 'php'
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            PHP 8.5
+                        </button>
+                    </div>
+                    <PrismCodeBlock
+                        code={
+                            exampleRuntime === 'js'
+                                ? jsUsageExample
+                                : phpUsageExample
+                        }
+                        language={
+                            exampleRuntime === 'js' ? 'javascript' : 'php'
+                        }
+                        title={
+                            exampleRuntime === 'js'
+                                ? activeFunctionObj &&
+                                  activeRuntimeMeta?.runtime === 'js'
+                                    ? `${activeFunctionObj.name}.js — Lecture via context.env`
+                                    : "Exemple d'accès dans votre fonction JavaScript"
+                                : activeFunctionObj &&
+                                    activeRuntimeMeta?.runtime === 'php'
+                                  ? `${activeFunctionObj.name}.php — Lecture via $context->env`
+                                  : "Exemple d'accès dans votre fonction PHP"
+                        }
+                    />
+                    <div className="rounded-xl border border-dashed bg-muted/30 p-3.5 text-xs text-muted-foreground">
+                        <p className="font-semibold text-foreground">
+                            Ordre de priorité
+                        </p>
+                        <p className="mt-1">
+                            Les variables définies sur une fonction surchargent
+                            automatiquement les variables globales portant le
+                            même nom. Les valeurs ne sont jamais exposées dans
+                            les réponses MCP.
+                        </p>
+                    </div>
+                </div>
+            </FloatingSidePanel>
+
             {/* Modal : Importer un bloc .env */}
             <Dialog open={importModalOpen} onOpenChange={setImportModalOpen}>
                 <DialogContent className="sm:max-w-lg">
@@ -636,7 +832,7 @@ ClientAppFunctionEnv.layout = {
             href: dashboard(),
         },
         {
-            title: 'Edge / Web Functions PHP',
+            title: 'Edge / Web Functions',
             href: '#',
         },
         {

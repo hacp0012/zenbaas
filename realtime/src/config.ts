@@ -109,5 +109,20 @@ export function loadConfig(overrides: Partial<RealtimeServerConfig> = {}): Realt
         internalTimestampToleranceSeconds:
             overrides.internalTimestampToleranceSeconds ??
             Number(process.env.INTERNAL_TIMESTAMP_TOLERANCE_SECONDS ?? 60),
+        jsFunctionsEnabled:
+            overrides.jsFunctionsEnabled ??
+            (process.env.ZENBASE_JS_FUNCTIONS_ENABLED ?? 'true').toLowerCase() !== 'false',
+        jsFunctionsMaxConcurrent:
+            overrides.jsFunctionsMaxConcurrent ??
+            Math.max(1, Number(process.env.ZENBASE_JS_FUNCTIONS_MAX_CONCURRENT ?? 8)),
+        jsFunctionsDefaultTimeoutMs:
+            overrides.jsFunctionsDefaultTimeoutMs ??
+            Math.max(250, Math.min(30_000, Number(process.env.ZENBASE_JS_FUNCTIONS_DEFAULT_TIMEOUT_MS ?? 5000))),
+        jsFunctionsMaxMemoryMb:
+            overrides.jsFunctionsMaxMemoryMb ??
+            Math.max(16, Math.min(512, Number(process.env.ZENBASE_JS_FUNCTIONS_MAX_MEMORY_MB ?? 64))),
+        jsFunctionsMaxCodeBytes:
+            overrides.jsFunctionsMaxCodeBytes ??
+            Math.max(1024, Number(process.env.ZENBASE_JS_FUNCTIONS_MAX_CODE_BYTES ?? 131_072)),
     };
 }

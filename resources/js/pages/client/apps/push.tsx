@@ -3,10 +3,12 @@ import {
     AlertTriangle,
     Bell,
     Check,
+    Code2,
     Copy,
     Download,
     Eye,
     EyeOff,
+    History,
     KeyRound,
     RefreshCw,
     Send,
@@ -27,7 +29,10 @@ import {
     sendTestNotification,
     update as updatePushSettings,
 } from '@/actions/App/Http/Controllers/Dashboard/AppPushController';
+import { FloatingSidePanel } from '@/components/floating-side-panel';
+import { LiveStatusBadge } from '@/components/live-status-badge';
 import { PrismCodeBlock } from '@/components/prism-code-block';
+import { ServiceActivationToggle } from '@/components/service-activation-toggle';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,6 +45,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useLiveSync } from '@/hooks/use-live-sync';
 import { dashboard } from '@/routes';
 import type {
     ZenbaseApp,
@@ -88,6 +94,19 @@ export default function ClientAppPush({
     const [revealPushKey, setRevealPushKey] = useState(false);
     const [copiedField, setCopiedField] = useState<string | null>(null);
     const [activeSnippet, setActiveSnippet] = useState<SnippetTab>('js');
+    const [sidePanel, setSidePanel] = useState<
+        'test' | 'history' | 'snippets' | null
+    >(null);
+    const [liveEnabled, setLiveEnabled] = useState(false);
+
+    const liveSync = useLiveSync({
+        enabled: liveEnabled,
+        tokenUrl: `/dashboard/apps/${app.id}/dashboard-realtime/token`,
+        channels: ['broadcast:push'],
+        onlyProps: ['pushOverview'],
+        throttleMs: 1000,
+        fallbackPollMs: 15000,
+    });
 
     // Test console state
     const [targetType, setTargetType] = useState<TestTargetType>('all');
@@ -330,7 +349,19 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                                         ? 'default'
                                         : 'secondary'
                                 }
+                                className={
+                                    pushSettings.enabled
+                                        ? 'gap-1.5 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                                        : 'gap-1.5'
+                                }
                             >
+                                <span
+                                    className={`size-1.5 rounded-full ${
+                                        pushSettings.enabled
+                                            ? 'bg-emerald-500'
+                                            : 'bg-muted-foreground/60'
+                                    }`}
+                                />
                                 {pushSettings.enabled ? 'Activé' : 'Désactivé'}
                             </Badge>
                         </div>
@@ -342,7 +373,40 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                         </p>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <LiveStatusBadge
+                            enabled={liveEnabled}
+                            status={liveSync.status}
+                            lastUpdatedAt={liveSync.lastUpdatedAt}
+                            isReloading={liveSync.isReloading}
+                            onToggle={() => setLiveEnabled((prev) => !prev)}
+                        />
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => setSidePanel('test')}
+                        >
+                            <Send className="mr-1.5 size-4" />
+                            Envoyer un test
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSidePanel('history')}
+                        >
+                            <History className="mr-1.5 size-4 text-emerald-600 dark:text-emerald-400" />
+                            Historique ({pushOverview.recent_messages.length})
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSidePanel('snippets')}
+                        >
+                            <Code2 className="mr-1.5 size-4 text-emerald-600 dark:text-emerald-400" />
+                            Intégration
+                        </Button>
                         <Button
                             type="button"
                             variant="outline"
@@ -350,8 +414,8 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                             asChild
                         >
                             <a href={downloadServiceWorker.url(app)}>
-                                <Download className="mr-2 size-4" />
-                                Télécharger zenbase-sw.js
+                                <Download className="mr-1.5 size-4" />
+                                zenbase-sw.js
                             </a>
                         </Button>
                         <Button
@@ -364,7 +428,7 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                                 })
                             }
                         >
-                            <RefreshCw className="mr-2 size-4" />
+                            <RefreshCw className="mr-1.5 size-4" />
                             Actualiser
                         </Button>
                     </div>
@@ -578,7 +642,7 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                     </CardContent>
                 </Card>
 
-                {/* Settings + Test Send Console */}
+                {/* Settings + Registered Devices */}
                 <div className="grid gap-6 lg:grid-cols-2">
                     <Card>
                         <CardHeader>
@@ -596,32 +660,19 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                                 onSubmit={handleSaveSettings}
                                 className="space-y-4"
                             >
-                                <div className="flex items-start gap-3 rounded-lg border p-3.5">
-                                    <Checkbox
-                                        id="push-enabled"
-                                        checked={form.data.enabled}
-                                        onCheckedChange={(checked) =>
-                                            form.setData(
-                                                'enabled',
-                                                Boolean(checked),
-                                            )
-                                        }
-                                    />
-                                    <div className="space-y-0.5">
-                                        <Label
-                                            htmlFor="push-enabled"
-                                            className="font-semibold"
-                                        >
-                                            Activer Zenbase Push pour {app.name}
-                                        </Label>
-                                        <p className="text-xs text-muted-foreground">
-                                            Active les endpoints
-                                            d&apos;enregistrement, topics, Store
-                                            &amp; Forward et l&apos;envoi de
-                                            notifications.
-                                        </p>
-                                    </div>
-                                </div>
+                                <ServiceActivationToggle
+                                    id="push-enabled"
+                                    icon={Bell}
+                                    title={`Activer Zenbase Push pour ${app.name}`}
+                                    description="Active les endpoints d'enregistrement, topics, Store & Forward et l'envoi de notifications."
+                                    checked={form.data.enabled}
+                                    savedChecked={pushSettings.enabled}
+                                    onCheckedChange={(checked) =>
+                                        form.setData('enabled', checked)
+                                    }
+                                    activeLabel="Activé"
+                                    inactiveLabel="Désactivé"
+                                />
 
                                 <div className="grid gap-2.5 sm:grid-cols-2">
                                     <label className="flex items-start gap-2.5 rounded-md border p-3 text-sm">
@@ -827,165 +878,11 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                         </CardContent>
                     </Card>
 
-                    {/* Test Composer (Firebase Console style) */}
+                    {/* Registered Devices */}
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
-                                <Send className="size-5 text-primary" />
-                                Console d&apos;envoi test
-                            </CardTitle>
-                            <CardDescription>
-                                Envoyez immédiatement une notification vers un
-                                appareil, un topic, un utilisateur ou tous les
-                                appareils enregistrés.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <form
-                                onSubmit={handleSendTest}
-                                className="space-y-4"
-                            >
-                                <div className="flex flex-wrap gap-1.5">
-                                    {(
-                                        [
-                                            ['all', 'Tous les appareils'],
-                                            ['topic', 'Topic'],
-                                            ['token', 'Token appareil'],
-                                            ['user_id', 'User ID'],
-                                        ] as const
-                                    ).map(([type, label]) => (
-                                        <Button
-                                            key={type}
-                                            type="button"
-                                            size="sm"
-                                            variant={
-                                                targetType === type
-                                                    ? 'default'
-                                                    : 'outline'
-                                            }
-                                            onClick={() => setTargetType(type)}
-                                        >
-                                            {label}
-                                        </Button>
-                                    ))}
-                                </div>
-
-                                {targetType !== 'all' && (
-                                    <div className="space-y-1.5">
-                                        <Label>
-                                            {targetType === 'topic'
-                                                ? 'Nom du topic (ex: orders)'
-                                                : targetType === 'token'
-                                                  ? 'Token appareil (zb_push_...)'
-                                                  : 'UUID utilisateur tenant'}
-                                        </Label>
-                                        <Input
-                                            value={targetValue}
-                                            onChange={(e) =>
-                                                setTargetValue(e.target.value)
-                                            }
-                                            className="font-mono text-xs"
-                                            required
-                                        />
-                                    </div>
-                                )}
-
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="test-title">Titre</Label>
-                                    <Input
-                                        id="test-title"
-                                        value={testTitle}
-                                        onChange={(e) =>
-                                            setTestTitle(e.target.value)
-                                        }
-                                        required
-                                    />
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="test-body">Message</Label>
-                                    <Input
-                                        id="test-body"
-                                        value={testBody}
-                                        onChange={(e) =>
-                                            setTestBody(e.target.value)
-                                        }
-                                        required
-                                    />
-                                </div>
-
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="test-click">
-                                            URL au clic (click_action)
-                                        </Label>
-                                        <Input
-                                            id="test-click"
-                                            value={testClickAction}
-                                            onChange={(e) =>
-                                                setTestClickAction(
-                                                    e.target.value,
-                                                )
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="test-data">
-                                            Données JSON (data)
-                                        </Label>
-                                        <Input
-                                            id="test-data"
-                                            value={testDataJson}
-                                            onChange={(e) =>
-                                                setTestDataJson(e.target.value)
-                                            }
-                                            className="font-mono text-xs"
-                                        />
-                                    </div>
-                                </div>
-
-                                {testError && (
-                                    <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                                        {testError}
-                                    </p>
-                                )}
-
-                                {testReport && (
-                                    <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3 font-mono text-xs">
-                                        <p className="mb-1 font-semibold text-emerald-600 dark:text-emerald-400">
-                                            Notification traitée :
-                                        </p>
-                                        <pre className="overflow-x-auto">
-                                            {JSON.stringify(
-                                                testReport,
-                                                null,
-                                                2,
-                                            )}
-                                        </pre>
-                                    </div>
-                                )}
-
-                                <div className="flex justify-end">
-                                    <Button
-                                        type="submit"
-                                        disabled={
-                                            sendingTest || !pushSettings.enabled
-                                        }
-                                    >
-                                        <Send className="mr-1.5 size-4" />
-                                        Envoyer la notification test
-                                    </Button>
-                                </div>
-                            </form>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Devices & Recent Delivery History */}
-                <div className="grid gap-6 lg:grid-cols-2">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>
+                                <Smartphone className="size-5 text-primary" />
                                 Appareils enregistrés (
                                 {pushOverview.devices.length})
                             </CardTitle>
@@ -1057,124 +954,296 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                             )}
                         </CardContent>
                     </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>
-                                Historique des livraisons (
-                                {pushOverview.recent_messages.length})
-                            </CardTitle>
-                            <CardDescription>
-                                Suivi Store &amp; Forward : queued → delivered →
-                                acked.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="max-h-96 space-y-2 overflow-y-auto">
-                            {pushOverview.recent_messages.length === 0 ? (
-                                <p className="py-6 text-center text-sm text-muted-foreground">
-                                    Aucune notification envoyée pour le moment.
-                                </p>
-                            ) : (
-                                pushOverview.recent_messages.map((msg) => (
-                                    <div
-                                        key={msg.id}
-                                        className="space-y-1 rounded-md border p-3 text-xs"
-                                    >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-semibold">
-                                                #{msg.seq}{' '}
-                                                {msg.notification.title ??
-                                                    '(Data only)'}
-                                            </span>
-                                            <div className="flex items-center gap-1.5">
-                                                {msg.transport_used && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="text-[10px]"
-                                                    >
-                                                        {msg.transport_used}
-                                                    </Badge>
-                                                )}
-                                                <Badge
-                                                    variant={
-                                                        msg.status === 'failed'
-                                                            ? 'destructive'
-                                                            : msg.status ===
-                                                                    'acked' ||
-                                                                msg.status ===
-                                                                    'delivered'
-                                                              ? 'default'
-                                                              : 'secondary'
-                                                    }
-                                                    className="text-[10px]"
-                                                >
-                                                    {msg.status}
-                                                </Badge>
-                                            </div>
-                                        </div>
-                                        {msg.notification.body && (
-                                            <p className="text-muted-foreground">
-                                                {msg.notification.body}
-                                            </p>
-                                        )}
-                                        <p className="truncate font-mono text-[10px] text-muted-foreground">
-                                            {msg.device_token}
-                                        </p>
-                                    </div>
-                                ))
-                            )}
-                        </CardContent>
-                    </Card>
                 </div>
+            </div>
 
-                {/* Integration Snippets */}
-                <Card>
-                    <CardHeader>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <CardTitle>
-                                    Intégration SDK &amp; Packages tiers
-                                </CardTitle>
-                                <CardDescription>
-                                    Connectez vos apps Web, PWA, Flutter,
-                                    backends externes ou apps UnifiedPush.
-                                </CardDescription>
+            {/* Panneau latéral flottant : Console test, Historique & Intégration SDK */}
+            <FloatingSidePanel
+                open={sidePanel !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setSidePanel(null);
+                    }
+                }}
+                storageKey="push-drawer"
+                defaultWidth={620}
+                icon={
+                    sidePanel === 'history' ? (
+                        <History className="size-4" />
+                    ) : sidePanel === 'snippets' ? (
+                        <Code2 className="size-4" />
+                    ) : (
+                        <Send className="size-4" />
+                    )
+                }
+                title={
+                    sidePanel === 'history'
+                        ? `Historique des livraisons (${pushOverview.recent_messages.length})`
+                        : sidePanel === 'snippets'
+                          ? 'Intégration SDK & Packages tiers'
+                          : "Console d'envoi test"
+                }
+                description={
+                    sidePanel === 'history'
+                        ? 'Suivi Store & Forward : queued → delivered → acked.'
+                        : sidePanel === 'snippets'
+                          ? 'Connectez vos apps Web, PWA, Flutter, backends externes ou apps UnifiedPush.'
+                          : 'Envoyez immédiatement une notification vers un appareil, un topic, un utilisateur ou tous les appareils enregistrés.'
+                }
+                headerExtra={
+                    <div className="grid grid-cols-3 rounded-lg border bg-muted/40 p-0.5 text-xs">
+                        <button
+                            type="button"
+                            onClick={() => setSidePanel('test')}
+                            className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                                sidePanel === 'test'
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Envoi test
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setSidePanel('history')}
+                            className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                                sidePanel === 'history'
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Historique ({pushOverview.recent_messages.length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setSidePanel('snippets')}
+                            className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                                sidePanel === 'snippets'
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Intégration
+                        </button>
+                    </div>
+                }
+            >
+                {sidePanel === 'test' && (
+                    <form onSubmit={handleSendTest} className="space-y-4">
+                        <div className="flex flex-wrap gap-1.5">
+                            {(
+                                [
+                                    ['all', 'Tous les appareils'],
+                                    ['topic', 'Topic'],
+                                    ['token', 'Token appareil'],
+                                    ['user_id', 'User ID'],
+                                ] as const
+                            ).map(([type, label]) => (
+                                <Button
+                                    key={type}
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                        targetType === type
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    onClick={() => setTargetType(type)}
+                                >
+                                    {label}
+                                </Button>
+                            ))}
+                        </div>
+
+                        {targetType !== 'all' && (
+                            <div className="space-y-1.5">
+                                <Label>
+                                    {targetType === 'topic'
+                                        ? 'Nom du topic (ex: orders)'
+                                        : targetType === 'token'
+                                          ? 'Token appareil (zb_push_...)'
+                                          : 'UUID utilisateur tenant'}
+                                </Label>
+                                <Input
+                                    value={targetValue}
+                                    onChange={(e) =>
+                                        setTargetValue(e.target.value)
+                                    }
+                                    className="font-mono text-xs"
+                                    required
+                                />
                             </div>
-                            <div className="flex flex-wrap gap-1.5">
-                                {(
-                                    [
-                                        ['js', 'JS / TS SDK'],
-                                        ['dart', 'Dart / Flutter'],
-                                        ['rest', 'HTTP (Clé Push)'],
-                                        ['function', 'Web Function'],
-                                        ['unifiedpush', 'UnifiedPush'],
-                                    ] as const
-                                ).map(([tab, label]) => (
-                                    <Button
-                                        key={tab}
-                                        type="button"
-                                        size="sm"
-                                        variant={
-                                            activeSnippet === tab
-                                                ? 'default'
-                                                : 'outline'
-                                        }
-                                        onClick={() => setActiveSnippet(tab)}
-                                    >
-                                        {label}
-                                    </Button>
-                                ))}
+                        )}
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="test-title">Titre</Label>
+                            <Input
+                                id="test-title"
+                                value={testTitle}
+                                onChange={(e) => setTestTitle(e.target.value)}
+                                required
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="test-body">Message</Label>
+                            <Input
+                                id="test-body"
+                                value={testBody}
+                                onChange={(e) => setTestBody(e.target.value)}
+                                required
+                            />
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="test-click">
+                                    URL au clic (click_action)
+                                </Label>
+                                <Input
+                                    id="test-click"
+                                    value={testClickAction}
+                                    onChange={(e) =>
+                                        setTestClickAction(e.target.value)
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="test-data">
+                                    Données JSON (data)
+                                </Label>
+                                <Input
+                                    id="test-data"
+                                    value={testDataJson}
+                                    onChange={(e) =>
+                                        setTestDataJson(e.target.value)
+                                    }
+                                    className="font-mono text-xs"
+                                />
                             </div>
                         </div>
-                    </CardHeader>
-                    <CardContent>
+
+                        {testError && (
+                            <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                                {testError}
+                            </p>
+                        )}
+
+                        {testReport && (
+                            <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3 font-mono text-xs">
+                                <p className="mb-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                                    Notification traitée :
+                                </p>
+                                <pre className="overflow-x-auto">
+                                    {JSON.stringify(testReport, null, 2)}
+                                </pre>
+                            </div>
+                        )}
+
+                        <div className="flex justify-end">
+                            <Button
+                                type="submit"
+                                disabled={sendingTest || !pushSettings.enabled}
+                            >
+                                <Send className="mr-1.5 size-4" />
+                                Envoyer la notification test
+                            </Button>
+                        </div>
+                    </form>
+                )}
+
+                {sidePanel === 'history' && (
+                    <div className="space-y-2">
+                        {pushOverview.recent_messages.length === 0 ? (
+                            <p className="py-10 text-center text-sm text-muted-foreground">
+                                Aucune notification envoyée pour le moment.
+                            </p>
+                        ) : (
+                            pushOverview.recent_messages.map((msg) => (
+                                <div
+                                    key={msg.id}
+                                    className="space-y-1 rounded-md border p-3 text-xs"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-semibold">
+                                            #{msg.seq}{' '}
+                                            {msg.notification.title ??
+                                                '(Data only)'}
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                            {msg.transport_used && (
+                                                <Badge
+                                                    variant="outline"
+                                                    className="text-[10px]"
+                                                >
+                                                    {msg.transport_used}
+                                                </Badge>
+                                            )}
+                                            <Badge
+                                                variant={
+                                                    msg.status === 'failed'
+                                                        ? 'destructive'
+                                                        : msg.status ===
+                                                                'acked' ||
+                                                            msg.status ===
+                                                                'delivered'
+                                                          ? 'default'
+                                                          : 'secondary'
+                                                }
+                                                className="text-[10px]"
+                                            >
+                                                {msg.status}
+                                            </Badge>
+                                        </div>
+                                    </div>
+                                    {msg.notification.body && (
+                                        <p className="text-muted-foreground">
+                                            {msg.notification.body}
+                                        </p>
+                                    )}
+                                    <p className="truncate font-mono text-[10px] text-muted-foreground">
+                                        {msg.device_token}
+                                    </p>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                )}
+
+                {sidePanel === 'snippets' && (
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap gap-1.5">
+                            {(
+                                [
+                                    ['js', 'JS / TS SDK'],
+                                    ['dart', 'Dart / Flutter'],
+                                    ['rest', 'HTTP (Clé Push)'],
+                                    ['function', 'Web Function'],
+                                    ['unifiedpush', 'UnifiedPush'],
+                                ] as const
+                            ).map(([tab, label]) => (
+                                <Button
+                                    key={tab}
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                        activeSnippet === tab
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    onClick={() => setActiveSnippet(tab)}
+                                >
+                                    {label}
+                                </Button>
+                            ))}
+                        </div>
                         <PrismCodeBlock
                             code={snippets[activeSnippet].code}
                             language={snippets[activeSnippet].language}
                         />
-                    </CardContent>
-                </Card>
-            </div>
+                    </div>
+                )}
+            </FloatingSidePanel>
         </>
     );
 }

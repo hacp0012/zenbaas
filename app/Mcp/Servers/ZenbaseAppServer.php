@@ -17,6 +17,7 @@ use App\Mcp\Resources\AppOverviewResource;
 use App\Mcp\Resources\AppSecurityResource;
 use App\Mcp\Resources\CollectionSchemaResource;
 use App\Mcp\Resources\FunctionCodeResource;
+use App\Mcp\Resources\FunctionJsStubsResource;
 use App\Mcp\Resources\FunctionStubsResource;
 use App\Mcp\Resources\PushDocsResource;
 use App\Mcp\Resources\SdkDocsResource;
@@ -60,7 +61,7 @@ use Laravel\Mcp\Server\Attributes\Version;
 #[Instructions(<<<'MARKDOWN'
 Serveur MCP officiel d'une application Zenbase (BaaS multi-tenant Laravel + SQLite JSON1).
 Utilise `get_app_info` ou les ressources `zenbase://app/overview` et `zenbase://app/security` pour inspecter l'application courante, ses collections, ses fonctions serverless, sa configuration Realtime & Push et ses permissions MCP actives.
-Avant d'écrire ou déboguer une Web Function PHP, lis `zenbase://docs/function-stubs` et `zenbase://docs/web-functions` (ou `zenbase://functions/{function}/code`).
+Avant d'écrire ou déboguer une Web Function, note que **JavaScript (`runtime: "js"`, Node.js `worker_threads`) est le langage par défaut** pour toute nouvelle Web Function (sauf demande explicite de PHP), et que `context.auth` (JS) / `$context->auth` (PHP) prend aussi en charge la réinitialisation de mot de passe (`forgotPassword`, `generatePasswordReset` pour e-mail/SMS personnalisé, `verifyPasswordReset`, `resetPassword`). Lis `zenbase://docs/function-js-stubs` (JS/TS), `zenbase://docs/function-stubs` (PHP) et `zenbase://docs/web-functions` (ou `zenbase://functions/{function}/code`).
 Pour intégrer le SDK JavaScript/TypeScript côté client, consulte `zenbase://docs/sdk-js` et `zenbase://docs/sdk-reference`.
 Pour diagnostiquer ou intégrer Zenbase Realtime et Zenbase Push, utilise `get_realtime_status`, `list_push_devices`, `list_push_topics`, `list_push_messages` et consulte `zenbase://docs/push`.
 MARKDOWN)]
@@ -105,6 +106,7 @@ class ZenbaseAppServer extends Server
         AppSecurityResource::class,
         CollectionSchemaResource::class,
         FunctionCodeResource::class,
+        FunctionJsStubsResource::class,
         FunctionStubsResource::class,
         WebFunctionsDocsResource::class,
         SdkDocsResource::class,
@@ -166,10 +168,10 @@ class ZenbaseAppServer extends Server
             ['name' => 'manage_tenant_user', 'module' => 'Auth', 'access' => 'destructive', 'active' => $canManageAuth, 'description' => 'Bloquer, débloquer ou supprimer un utilisateur tenant.'],
             ['name' => 'list_storage_files', 'module' => 'Storage', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les fichiers stockés et consulter le quota.'],
             ['name' => 'delete_storage_file', 'module' => 'Storage', 'access' => 'destructive', 'active' => $canWriteStorage, 'description' => 'Supprimer un fichier du stockage isolé.'],
-            ['name' => 'list_functions', 'module' => 'Functions', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les Web Functions PHP et leurs derniers logs.'],
-            ['name' => 'get_function_code', 'module' => 'Functions', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lire le code source PHP et l\'historique d\'une fonction.'],
-            ['name' => 'upsert_function', 'module' => 'Functions', 'access' => 'destructive', 'active' => $canManageFunctions, 'description' => 'Créer ou mettre à jour une Web Function PHP (validée sandbox).'],
-            ['name' => 'invoke_function', 'module' => 'Functions', 'access' => 'destructive', 'active' => $canManageFunctions, 'description' => 'Exécuter une Web Function PHP avec un payload JSON.'],
+            ['name' => 'list_functions', 'module' => 'Functions', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les Web Functions (JS & PHP), leur runtime et leurs derniers logs.'],
+            ['name' => 'get_function_code', 'module' => 'Functions', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lire le runtime, le code source (JS/PHP) et l\'historique d\'une fonction.'],
+            ['name' => 'upsert_function', 'module' => 'Functions', 'access' => 'destructive', 'active' => $canManageFunctions, 'description' => 'Créer ou mettre à jour une Web Function JS ou PHP (validée sandbox).'],
+            ['name' => 'invoke_function', 'module' => 'Functions', 'access' => 'destructive', 'active' => $canManageFunctions, 'description' => 'Exécuter une Web Function JS ou PHP avec un payload JSON.'],
             ['name' => 'get_realtime_status', 'module' => 'Realtime', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Inspecter la configuration Realtime, les URLs WS/SSE et les connexions en direct.'],
             ['name' => 'publish_realtime_broadcast', 'module' => 'Realtime', 'access' => 'destructive', 'active' => $canManageRealtimePush, 'description' => 'Publier un événement Broadcast éphémère sur un salon Realtime.'],
             ['name' => 'list_push_devices', 'module' => 'Push', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les appareils Push enregistrés et leurs topics (sans clés VAPID/p256dh).'],
@@ -216,24 +218,31 @@ class ZenbaseAppServer extends Server
             ],
             [
                 'uri' => 'zenbase://functions/{function}/code',
-                'mime_type' => 'text/x-php',
+                'mime_type' => 'text/plain',
                 'is_template' => true,
-                'description' => 'Code source PHP complet d’une Web Function déployée (remplacez {function} par son slug).',
+                'description' => 'Code source complet (JavaScript ou PHP) d’une Web Function déployée (remplacez {function} par son slug).',
                 'usage_example' => '« Attache zenbase://functions/create-order/code et explique sa logique de validation. »',
+            ],
+            [
+                'uri' => 'zenbase://docs/function-js-stubs',
+                'mime_type' => 'text/typescript',
+                'is_template' => false,
+                'description' => 'Définitions TypeScript/JS officielles (zenbase-functions.d.ts) documentant les signatures async de event et context pour les Web Functions Node.js.',
+                'usage_example' => '« Lis zenbase://docs/function-js-stubs avant d’écrire la Web Function JS sync-invoices. »',
             ],
             [
                 'uri' => 'zenbase://docs/function-stubs',
                 'mime_type' => 'text/x-php',
                 'is_template' => false,
                 'description' => 'Stubs PHP officiels (zenbase-stubs.php) documentant les signatures exactes de $event et $context.',
-                'usage_example' => '« Lis zenbase://docs/function-stubs avant d’écrire la Web Function sync-invoices. »',
+                'usage_example' => '« Lis zenbase://docs/function-stubs avant d’écrire une Web Function PHP. »',
             ],
             [
                 'uri' => 'zenbase://docs/web-functions',
                 'mime_type' => 'text/markdown',
                 'is_template' => false,
-                'description' => 'Guide complet des Web Functions PHP : règles du sandbox, en-têtes HTTP, réponses personnalisées, timeout 5 s et exemples.',
-                'usage_example' => '« Consulte zenbase://docs/web-functions pour vérifier quelles fonctions PHP sont autorisées dans le sandbox. »',
+                'description' => 'Guide complet des Web Functions (JavaScript Node.js worker_threads & PHP 8.5) : règles du sandbox, API context, réponses HTTP, timeout 5 s et exemples.',
+                'usage_example' => '« Consulte zenbase://docs/web-functions pour vérifier les APIs autorisées dans le sandbox JS ou PHP. »',
             ],
             [
                 'uri' => 'zenbase://docs/sdk-js',
@@ -289,11 +298,12 @@ class ZenbaseAppServer extends Server
             ],
             [
                 'name' => 'build-web-function',
-                'description' => 'Guide l’agent pour écrire une Web Function PHP conforme au sandbox en injectant vos collections et noms de clés .env.',
+                'description' => 'Guide l’agent pour écrire une Web Function JS (Node.js) ou PHP conforme au sandbox en injectant vos collections et noms de clés .env.',
                 'use_case' => 'Créer un endpoint métier serverless (calcul serveur, export vers Storage, agrégation NoSQL protégée par auth).',
                 'arguments' => [
                     ['name' => 'function_name', 'required' => true, 'description' => 'Slug de la fonction (ex. daily-summary).'],
                     ['name' => 'goal', 'required' => true, 'description' => 'Comportement métier attendu.'],
+                    ['name' => 'runtime', 'required' => false, 'description' => 'js (défaut, Node.js worker_threads) ou php (PHP 8.5).'],
                 ],
             ],
             [
@@ -361,11 +371,12 @@ class ZenbaseAppServer extends Server
             ],
             [
                 'name' => 'build-webhook-function',
-                'description' => 'Génère une Web Function PHP sécurisée pour recevoir des webhooks avec vérification HMAC SHA-256 ($context->env) et idempotence.',
+                'description' => 'Génère une Web Function sécurisée (JS ou PHP) pour recevoir des webhooks avec vérification de signature et idempotence.',
                 'use_case' => 'Intégrer des événements Stripe, GitHub, Resend ou LemonSqueezy avec vérification de signature et journalisation NoSQL.',
                 'arguments' => [
                     ['name' => 'provider', 'required' => true, 'description' => 'Fournisseur du webhook (ex. Stripe, GitHub).'],
                     ['name' => 'function_name', 'required' => false, 'description' => 'Slug souhaité (défaut : <provider>-webhook).'],
+                    ['name' => 'runtime', 'required' => false, 'description' => 'js ou php (défaut : php pour hash_hmac/hash_equals natifs).'],
                 ],
             ],
             [

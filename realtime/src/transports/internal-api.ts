@@ -1,12 +1,19 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { verifyInternalRequest } from '../auth/token.js';
 import type { RealtimeHub } from '../core/hub.js';
+import {
+    JsFunctionsDisabledError,
+    TooManyConcurrentFunctionsError,
+    type JsFunctionExecutor,
+} from '../functions/executor.js';
 import { sendWebPushBatch, type WebPushSendFn } from '../push/web-push-sender.js';
 import type {
     InternalPublishPayload,
     InternalPushDeliverPayload,
     InternalPushDeliverResult,
     InternalPushDeliveryItem,
+    JsFunctionResumePayload,
+    JsFunctionStartPayload,
     RealtimeServerConfig,
 } from '../types.js';
 
@@ -44,9 +51,14 @@ export async function handleInternalRequest(
     hub: RealtimeHub,
     config: RealtimeServerConfig,
     webPushSendFn?: WebPushSendFn,
+    jsExecutor?: JsFunctionExecutor,
 ): Promise<boolean> {
     if (url.pathname === '/health' && req.method === 'GET') {
-        sendJson(res, 200, hub.getGlobalHealth());
+        const health = hub.getGlobalHealth();
+        sendJson(res, 200, {
+            ...health,
+            ...(jsExecutor ? { js_functions: jsExecutor.getStats() } : {}),
+        });
         return true;
     }
 
@@ -207,6 +219,126 @@ export async function handleInternalRequest(
         };
 
         sendJson(res, 200, result);
+        return true;
+    }
+
+    if (url.pathname === '/internal/functions/start' && req.method === 'POST') {
+        if (!jsExecutor) {
+            sendJson(res, 503, { error: 'JavaScript functions executor is not initialized.' });
+            return true;
+        }
+
+        let rawBody: string;
+        try {
+            rawBody = await readRawBody(req);
+        } catch (err) {
+            sendJson(res, 413, { error: err instanceof Error ? err.message : 'Payload too large.' });
+            return true;
+        }
+
+        const timestamp = req.headers['x-zenbase-timestamp'] as string | undefined;
+        const signature = req.headers['x-zenbase-signature'] as string | undefined;
+
+        if (
+            !verifyInternalRequest(
+                config.secret,
+                timestamp,
+                signature,
+                rawBody,
+                config.internalTimestampToleranceSeconds,
+            )
+        ) {
+            sendJson(res, 401, { error: 'Invalid internal signature.' });
+            return true;
+        }
+
+        let payload: JsFunctionStartPayload;
+        try {
+            payload = JSON.parse(rawBody) as JsFunctionStartPayload;
+        } catch {
+            sendJson(res, 400, { error: 'Invalid JSON payload.' });
+            return true;
+        }
+
+        if (!payload || typeof payload !== 'object' || typeof payload.code !== 'string') {
+            sendJson(res, 422, { error: 'Missing code in function start payload.' });
+            return true;
+        }
+
+        try {
+            const step = await jsExecutor.start(payload);
+            sendJson(res, 200, step);
+        } catch (err) {
+            if (err instanceof TooManyConcurrentFunctionsError) {
+                sendJson(res, 429, { error: err.message });
+                return true;
+            }
+            if (err instanceof JsFunctionsDisabledError) {
+                sendJson(res, 503, { error: err.message });
+                return true;
+            }
+            sendJson(res, 500, {
+                error: err instanceof Error ? err.message : 'Failed to execute JavaScript function.',
+            });
+        }
+        return true;
+    }
+
+    if (url.pathname === '/internal/functions/resume' && req.method === 'POST') {
+        if (!jsExecutor) {
+            sendJson(res, 503, { error: 'JavaScript functions executor is not initialized.' });
+            return true;
+        }
+
+        let rawBody: string;
+        try {
+            rawBody = await readRawBody(req);
+        } catch (err) {
+            sendJson(res, 413, { error: err instanceof Error ? err.message : 'Payload too large.' });
+            return true;
+        }
+
+        const timestamp = req.headers['x-zenbase-timestamp'] as string | undefined;
+        const signature = req.headers['x-zenbase-signature'] as string | undefined;
+
+        if (
+            !verifyInternalRequest(
+                config.secret,
+                timestamp,
+                signature,
+                rawBody,
+                config.internalTimestampToleranceSeconds,
+            )
+        ) {
+            sendJson(res, 401, { error: 'Invalid internal signature.' });
+            return true;
+        }
+
+        let payload: JsFunctionResumePayload;
+        try {
+            payload = JSON.parse(rawBody) as JsFunctionResumePayload;
+        } catch {
+            sendJson(res, 400, { error: 'Invalid JSON payload.' });
+            return true;
+        }
+
+        if (
+            !payload ||
+            typeof payload !== 'object' ||
+            typeof payload.session_id !== 'string' ||
+            !Array.isArray(payload.results)
+        ) {
+            sendJson(res, 422, { error: 'Missing session_id or results array.' });
+            return true;
+        }
+
+        const step = await jsExecutor.resume(payload);
+        if (!step) {
+            sendJson(res, 404, { error: 'Function execution session not found or expired.' });
+            return true;
+        }
+
+        sendJson(res, 200, step);
         return true;
     }
 

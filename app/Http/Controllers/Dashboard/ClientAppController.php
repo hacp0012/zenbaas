@@ -17,6 +17,7 @@ use App\Modules\Realtime\Services\RealtimePublisherService;
 use App\Modules\Realtime\Services\RealtimeTokenService;
 use App\Modules\Storage\Services\StorageManagerService;
 use App\Services\AppLogService;
+use App\Services\DashboardRealtimeService;
 use App\Services\TenantManagerService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -114,6 +115,10 @@ class ClientAppController extends Controller
         ]);
 
         $this->tenantManager->connect($app);
+
+        app(DashboardRealtimeService::class)->notifyAdminSupervision('app.created', [
+            'app_id' => $app->id,
+        ]);
 
         return redirect()
             ->route('dashboard.apps.show', $app)
@@ -464,7 +469,7 @@ class ClientAppController extends Controller
     }
 
     /**
-     * Display the Serverless PHP Web Functions list & management overview page.
+     * Display the Serverless Web Functions list & management overview page.
      */
     public function functions(Request $request, App $app): Response
     {
@@ -473,15 +478,20 @@ class ClientAppController extends Controller
         $stubsPath = resource_path('stubs/zenbase-stubs.php');
         $stubsContent = file_exists($stubsPath) ? (string) file_get_contents($stubsPath) : '';
 
+        $jsStubsPath = resource_path('stubs/zenbase-functions.d.ts');
+        $jsStubsContent = file_exists($jsStubsPath) ? (string) file_get_contents($jsStubsPath) : '';
+
         return Inertia::render('client/apps/functions', [
             ...$this->buildBaseAppContext($app),
             'stubsContent' => $stubsContent,
+            'jsStubsContent' => $jsStubsContent,
+            'jsRunnerConfigured' => $this->isJsFunctionsRunnerConfigured(),
             'globalEnv' => is_array($app->settings['env_variables'] ?? null) ? $app->settings['env_variables'] : [],
         ]);
     }
 
     /**
-     * Display the dedicated full-page PHP Web Function IDE editor with autocomplete & live test runner.
+     * Display the dedicated full-page Web Function IDE editor with autocomplete & live test runner.
      */
     public function functionEditor(Request $request, App $app, ?AppFunction $function = null): Response
     {
@@ -494,12 +504,27 @@ class ClientAppController extends Controller
         $stubsPath = resource_path('stubs/zenbase-stubs.php');
         $stubsContent = file_exists($stubsPath) ? (string) file_get_contents($stubsPath) : '';
 
+        $jsStubsPath = resource_path('stubs/zenbase-functions.d.ts');
+        $jsStubsContent = file_exists($jsStubsPath) ? (string) file_get_contents($jsStubsPath) : '';
+
         return Inertia::render('client/apps/function-editor', [
             ...$this->buildBaseAppContext($app),
             'activeFunction' => $function,
             'stubsContent' => $stubsContent,
+            'jsStubsContent' => $jsStubsContent,
+            'jsRunnerConfigured' => $this->isJsFunctionsRunnerConfigured(),
             'globalEnv' => is_array($app->settings['env_variables'] ?? null) ? $app->settings['env_variables'] : [],
         ]);
+    }
+
+    /**
+     * Determine whether the Node.js runner is configured for JavaScript Web Functions.
+     */
+    private function isJsFunctionsRunnerConfigured(): bool
+    {
+        return (bool) config('zenbase.functions.js_enabled', true)
+            && trim((string) config('zenbase.functions.js_runner_url', '')) !== ''
+            && trim((string) config('zenbase.functions.js_runner_secret', '')) !== '';
     }
 
     /**

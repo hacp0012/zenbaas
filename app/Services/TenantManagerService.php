@@ -145,13 +145,45 @@ class TenantManagerService
                 $table->boolean('is_blocked')->default(false);
                 $table->string('otp_code')->nullable();
                 $table->timestamp('otp_expires_at')->nullable();
+                $table->timestamp('otp_verified_at')->nullable();
+                $table->string('password_reset_code_hash')->nullable();
+                $table->string('password_reset_token_hash')->nullable()->index();
+                $table->timestamp('password_reset_expires_at')->nullable();
+                $table->unsignedTinyInteger('password_reset_attempts')->default(0);
                 $table->string('access_token')->nullable()->index();
                 $table->timestamps();
             });
-        } elseif (! $schema->hasColumn('auth_users', 'name')) {
-            $schema->table('auth_users', function (Blueprint $table): void {
-                $table->string('name')->nullable();
-            });
+        } else {
+            if (! $schema->hasColumn('auth_users', 'name')) {
+                $schema->table('auth_users', function (Blueprint $table): void {
+                    $table->string('name')->nullable();
+                });
+            }
+            if (! $schema->hasColumn('auth_users', 'otp_verified_at')) {
+                $schema->table('auth_users', function (Blueprint $table): void {
+                    $table->timestamp('otp_verified_at')->nullable();
+                });
+            }
+            if (! $schema->hasColumn('auth_users', 'password_reset_code_hash')) {
+                $schema->table('auth_users', function (Blueprint $table): void {
+                    $table->string('password_reset_code_hash')->nullable();
+                });
+            }
+            if (! $schema->hasColumn('auth_users', 'password_reset_token_hash')) {
+                $schema->table('auth_users', function (Blueprint $table): void {
+                    $table->string('password_reset_token_hash')->nullable()->index();
+                });
+            }
+            if (! $schema->hasColumn('auth_users', 'password_reset_expires_at')) {
+                $schema->table('auth_users', function (Blueprint $table): void {
+                    $table->timestamp('password_reset_expires_at')->nullable();
+                });
+            }
+            if (! $schema->hasColumn('auth_users', 'password_reset_attempts')) {
+                $schema->table('auth_users', function (Blueprint $table): void {
+                    $table->unsignedTinyInteger('password_reset_attempts')->default(0);
+                });
+            }
         }
 
         if (! $schema->hasTable('push_devices')) {

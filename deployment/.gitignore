@@ -1,0 +1,5 @@
+# Ignorer les archives generees et les dossiers temporaires de packaging
+/releases/
+/.tmp/
+*.zip
+*.tar.gz

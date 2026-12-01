@@ -13,8 +13,8 @@ use Laravel\Mcp\Server\Resource;
 use Laravel\Mcp\Support\UriTemplate;
 
 #[Name('function_code')]
-#[Description('PHP source code of a specific Serverless Web Function in the current Zenbase application (read-only).')]
-#[MimeType('text/x-php')]
+#[Description('Source code (JavaScript or PHP) of a specific Serverless Web Function in the current Zenbase application (read-only).')]
+#[MimeType('text/plain')]
 class FunctionCodeResource extends Resource implements HasUriTemplate
 {
     public function __construct(
@@ -50,6 +50,11 @@ class FunctionCodeResource extends Resource implements HasUriTemplate
         }
 
         $code = trim((string) $function->code);
+
+        if ($function->isJavaScript()) {
+            return Response::text("{$code}\n");
+        }
+
         if (! str_starts_with($code, '<?php')) {
             $code = "<?php\n\n{$code}\n";
         }

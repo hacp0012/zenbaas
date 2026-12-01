@@ -18,6 +18,8 @@ class DocsController extends Controller
      */
     private const LEGACY_PATH_MAP = [
         'README.md' => 'docs/README.md',
+        'web-functions.md' => 'docs/web-functions-js.md',
+        'docs/web-functions.md' => 'docs/web-functions-js.md',
         'sdks/js-ts.md' => 'sdks/js-ts/docs/getting-started.md',
         'sdks/js-ts/docs/usage.md' => 'sdks/js-ts/docs/getting-started.md',
         'sdks/nodejs-reference.md' => 'sdks/js-ts/docs/reference.md',

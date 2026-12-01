@@ -20,7 +20,7 @@ class AppFunctionController extends Controller
     public function __construct(public FunctionRunnerService $runner) {}
 
     /**
-     * Create a new serverless PHP Web Function for the application.
+     * Create a new serverless Web Function (JavaScript or PHP) for the application.
      */
     public function store(Request $request, App $app): RedirectResponse
     {
@@ -28,14 +28,17 @@ class AppFunctionController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:64', 'regex:/^[a-zA-Z0-9_-]+$/'],
+            'runtime' => ['nullable', 'string', 'in:php,js'],
             'description' => ['nullable', 'string', 'max:255'],
             'code' => ['required', 'string'],
             'env_variables' => ['nullable', 'array'],
             'redirect_to_editor' => ['nullable', 'boolean'],
         ]);
 
+        $runtime = $validated['runtime'] ?? AppFunction::RUNTIME_PHP;
+
         try {
-            $this->runner->validateCode($validated['code']);
+            $this->runner->validateCode($validated['code'], $runtime);
         } catch (InvalidArgumentException $e) {
             return back()->withErrors(['code' => $e->getMessage()]);
         }
@@ -46,6 +49,7 @@ class AppFunctionController extends Controller
 
         $function = $app->functions()->create([
             'name' => $validated['name'],
+            'runtime' => $runtime,
             'description' => $validated['description'] ?? null,
             'code' => $validated['code'],
             'env_variables' => $validated['env_variables'] ?? [],
@@ -53,17 +57,19 @@ class AppFunctionController extends Controller
             'is_active' => true,
         ]);
 
+        $runtimeLabel = $runtime === AppFunction::RUNTIME_JS ? 'JavaScript' : 'PHP';
+
         if ($request->boolean('redirect_to_editor')) {
             return redirect()
                 ->route('dashboard.apps.functions.editor', ['app' => $app->id, 'function' => $function->id])
-                ->with('success', "Fonction PHP « {$function->name} » créée et ouverte dans l'éditeur.");
+                ->with('success', "Fonction {$runtimeLabel} « {$function->name} » créée et ouverte dans l'éditeur.");
         }
 
-        return back()->with('success', "Fonction PHP « {$validated['name']} » créée.");
+        return back()->with('success', "Fonction {$runtimeLabel} « {$validated['name']} » créée.");
     }
 
     /**
-     * Update an existing serverless PHP Web Function.
+     * Update an existing serverless Web Function.
      */
     public function update(Request $request, App $app, AppFunction $function): RedirectResponse
     {
@@ -75,6 +81,7 @@ class AppFunctionController extends Controller
 
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:64', 'regex:/^[a-zA-Z0-9_-]+$/'],
+            'runtime' => ['sometimes', 'string', 'in:php,js'],
             'description' => ['nullable', 'string', 'max:255'],
             'code' => ['required', 'string'],
             'env_variables' => ['nullable', 'array'],
@@ -87,14 +94,17 @@ class AppFunctionController extends Controller
             }
         }
 
+        $runtime = $validated['runtime'] ?? ($function->runtime ?: AppFunction::RUNTIME_PHP);
+
         try {
-            $this->runner->validateCode($validated['code']);
+            $this->runner->validateCode($validated['code'], $runtime);
         } catch (InvalidArgumentException $e) {
             return back()->withErrors(['code' => $e->getMessage()]);
         }
 
         $function->update([
             'name' => $validated['name'] ?? $function->name,
+            'runtime' => $runtime,
             'description' => array_key_exists('description', $validated) ? $validated['description'] : $function->description,
             'code' => $validated['code'],
             'env_variables' => $validated['env_variables'] ?? $function->env_variables,
@@ -105,7 +115,7 @@ class AppFunctionController extends Controller
     }
 
     /**
-     * Upload a `.php` file to create or update a serverless PHP Web Function.
+     * Upload a `.js`, `.mjs`, or `.php` file to create or update a serverless Web Function.
      */
     public function upload(Request $request, App $app): RedirectResponse
     {
@@ -113,26 +123,58 @@ class AppFunctionController extends Controller
 
         $validated = $request->validate([
             'file' => ['required', 'file', 'max:1024'],
+            'runtime' => ['nullable', 'string', 'in:php,js'],
             'name' => ['nullable', 'string', 'max:64', 'regex:/^[a-zA-Z0-9_-]+$/'],
             'description' => ['nullable', 'string', 'max:255'],
             'function_id' => ['nullable', 'string'],
         ]);
 
         $uploadedFile = $request->file('file');
+        $extension = strtolower(pathinfo($uploadedFile->getClientOriginalName(), PATHINFO_EXTENSION));
+
+        if (! in_array($extension, ['js', 'mjs', 'php'], true)) {
+            return back()
+                ->withErrors([
+                    'file' => 'Extension non prise en charge. Importez un fichier unique .js, .mjs ou .php.',
+                ])
+                ->with('error', 'Extension non prise en charge. Importez un fichier .js, .mjs ou .php.');
+        }
+
+        $detectedRuntime = in_array($extension, ['js', 'mjs'], true)
+            ? AppFunction::RUNTIME_JS
+            : AppFunction::RUNTIME_PHP;
+
+        if (! empty($validated['runtime']) && $validated['runtime'] !== $detectedRuntime) {
+            $expectedExt = $validated['runtime'] === AppFunction::RUNTIME_JS ? '.js / .mjs' : '.php';
+
+            return back()
+                ->withErrors([
+                    'file' => "Le fichier « {$uploadedFile->getClientOriginalName()} » ne correspond pas au runtime sélectionné (extension attendue : {$expectedExt}).",
+                ])
+                ->with('error', "Incohérence entre l'extension du fichier et le runtime sélectionné.");
+        }
+
+        $runtime = $validated['runtime'] ?? $detectedRuntime;
+
         $rawContent = (string) file_get_contents($uploadedFile->getRealPath());
-        $cleanCode = preg_replace('/^\s*<\?php\s*/i', '', trim($rawContent)) ?? trim($rawContent);
+        $cleanCode = $runtime === AppFunction::RUNTIME_PHP
+            ? (preg_replace('/^\s*<\?php\s*/i', '', trim($rawContent)) ?? trim($rawContent))
+            : trim($rawContent);
+
+        $runtimeLabel = $runtime === AppFunction::RUNTIME_JS ? 'JavaScript' : 'PHP';
 
         try {
-            $this->runner->validateCode($cleanCode);
+            $this->runner->validateCode($cleanCode, $runtime);
         } catch (InvalidArgumentException $e) {
             return back()
                 ->withErrors(['file' => $e->getMessage()])
-                ->with('error', "Fichier PHP refusé par le sandbox : {$e->getMessage()}");
+                ->with('error', "Fichier {$runtimeLabel} refusé par le sandbox : {$e->getMessage()}");
         }
 
         if (! empty($validated['function_id'])) {
             $targetFn = $app->functions()->where('id', $validated['function_id'])->firstOrFail();
             $targetFn->update([
+                'runtime' => $runtime,
                 'code' => $cleanCode,
                 'description' => $validated['description'] ?? $targetFn->description,
             ]);
@@ -151,17 +193,19 @@ class AppFunctionController extends Controller
         $existing = $app->functions()->where('name', $baseName)->first();
         if ($existing) {
             $existing->update([
+                'runtime' => $runtime,
                 'code' => $cleanCode,
                 'description' => $validated['description'] ?? $existing->description,
             ]);
 
             return redirect()
                 ->route('dashboard.apps.functions.editor', ['app' => $app->id, 'function' => $existing->id])
-                ->with('success', "La fonction existante « {$existing->name} » a été mise à jour depuis le fichier PHP importé.");
+                ->with('success', "La fonction existante « {$existing->name} » a été mise à jour depuis le fichier {$runtimeLabel} importé.");
         }
 
         $created = $app->functions()->create([
             'name' => $baseName,
+            'runtime' => $runtime,
             'description' => $validated['description'] ?? "Importée depuis {$uploadedFile->getClientOriginalName()}",
             'code' => $cleanCode,
             'env_variables' => [],
@@ -171,11 +215,11 @@ class AppFunctionController extends Controller
 
         return redirect()
             ->route('dashboard.apps.functions.editor', ['app' => $app->id, 'function' => $created->id])
-            ->with('success', "Fonction PHP « {$created->name} » créée à partir du fichier téléversé.");
+            ->with('success', "Fonction {$runtimeLabel} « {$created->name} » créée à partir du fichier téléversé.");
     }
 
     /**
-     * Download a serverless PHP Web Function as a standalone `.php` file.
+     * Download a serverless Web Function as a standalone `.js` or `.php` file.
      */
     public function download(Request $request, App $app, AppFunction $function): SymfonyResponse
     {
@@ -186,6 +230,18 @@ class AppFunctionController extends Controller
         }
 
         $code = trim($function->code);
+
+        if ($function->isJavaScript()) {
+            $header = "/**\n * Zenbase Serverless Web Function (JavaScript) : {$function->name}\n * Application : {$app->name} ({$app->id})\n */\n\n";
+            $content = str_starts_with($code, '/**') ? $code."\n" : $header.$code."\n";
+            $filename = "{$function->name}.js";
+
+            return response($content, 200, [
+                'Content-Type' => 'text/javascript; charset=UTF-8',
+                'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            ]);
+        }
+
         if (! str_starts_with($code, '<?php')) {
             $header = "<?php\n/**\n * Zenbase Serverless Web Function : {$function->name}\n * Application : {$app->name} ({$app->id})\n */\n\n";
             $code = $header.$code."\n";
@@ -237,7 +293,7 @@ class AppFunctionController extends Controller
     }
 
     /**
-     * Test-invoke a serverless PHP Web Function directly from the Dashboard.
+     * Test-invoke a serverless Web Function (JavaScript or PHP) directly from the Dashboard.
      */
     public function invoke(Request $request, App $app, AppFunction $function): RedirectResponse
     {
@@ -271,7 +327,7 @@ class AppFunctionController extends Controller
     }
 
     /**
-     * Delete a serverless PHP Web Function.
+     * Delete a serverless Web Function (JavaScript or PHP).
      */
     public function destroy(Request $request, App $app, AppFunction $function): RedirectResponse
     {
@@ -289,7 +345,7 @@ class AppFunctionController extends Controller
     }
 
     /**
-     * Download the IDE autocompletion stub file (`zenbase-stubs.php`).
+     * Download the PHP IDE autocompletion stub file (`zenbase-stubs.php`).
      */
     public function downloadStubs(): SymfonyResponse
     {
@@ -297,6 +353,18 @@ class AppFunctionController extends Controller
 
         return response()->download($path, 'zenbase-stubs.php', [
             'Content-Type' => 'application/x-httpd-php',
+        ]);
+    }
+
+    /**
+     * Download the JavaScript/TypeScript IDE autocompletion definition file (`zenbase-functions.d.ts`).
+     */
+    public function downloadJsStubs(): SymfonyResponse
+    {
+        $path = resource_path('stubs/zenbase-functions.d.ts');
+
+        return response()->download($path, 'zenbase-functions.d.ts', [
+            'Content-Type' => 'text/typescript; charset=UTF-8',
         ]);
     }
 }

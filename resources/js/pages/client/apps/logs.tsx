@@ -29,6 +29,7 @@ import {
 } from '@/actions/App/Http/Controllers/Dashboard/AppLogController';
 import { logs as showLogsPage } from '@/actions/App/Http/Controllers/Dashboard/ClientAppController';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
+import { LiveStatusBadge } from '@/components/live-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -39,6 +40,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useLiveSync } from '@/hooks/use-live-sync';
 import { dashboard } from '@/routes';
 import type { ZenbaseApp } from '@/types';
 
@@ -214,6 +216,16 @@ export default function ClientAppLogs({
     const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
     const [confirmClearOpen, setConfirmClearOpen] = useState(false);
     const [isClearing, setIsClearing] = useState(false);
+    const [liveEnabled, setLiveEnabled] = useState(false);
+
+    const liveSync = useLiveSync({
+        enabled: liveEnabled,
+        tokenUrl: `/dashboard/apps/${app.id}/dashboard-realtime/token`,
+        channels: ['broadcast:logs'],
+        onlyProps: ['app', 'logs', 'sourceCounts', 'summary'],
+        throttleMs: 2000,
+        fallbackPollMs: 15000,
+    });
 
     const navigateWithFilters = (
         overrides: Partial<LogFilters> & { page?: number },
@@ -337,6 +349,13 @@ export default function ClientAppLogs({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <LiveStatusBadge
+                            enabled={liveEnabled}
+                            status={liveSync.status}
+                            lastUpdatedAt={liveSync.lastUpdatedAt}
+                            isReloading={liveSync.isReloading}
+                            onToggle={() => setLiveEnabled((prev) => !prev)}
+                        />
                         <Button
                             type="button"
                             variant="outline"

@@ -3,7 +3,6 @@ import {
     AlertTriangle,
     Bot,
     Check,
-    ChevronDown,
     Copy,
     Eye,
     EyeOff,
@@ -16,7 +15,9 @@ import {
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { update as updateMcpSettings } from '@/actions/App/Http/Controllers/Dashboard/AppMcpController';
+import { FloatingSidePanel } from '@/components/floating-side-panel';
 import { PrismCodeBlock } from '@/components/prism-code-block';
+import { ServiceActivationToggle } from '@/components/service-activation-toggle';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,11 +28,6 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-    Collapsible,
-    CollapsibleContent,
-    CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import { Label } from '@/components/ui/label';
 import { dashboard } from '@/routes';
 import type {
@@ -43,6 +39,7 @@ import type {
 } from '@/types';
 
 type ClientTab = 'cursor' | 'claude' | 'vscode' | 'generic';
+type McpSidePanelTab = 'connect' | 'resources' | 'prompts';
 
 export default function ClientAppMcp({
     app,
@@ -72,8 +69,7 @@ export default function ClientAppMcp({
     const [revealSecretInSnippets, setRevealSecretInSnippets] = useState(false);
     const [copiedEndpoint, setCopiedEndpoint] = useState(false);
     const [copiedItem, setCopiedItem] = useState<string | null>(null);
-    const [resourcesOpen, setResourcesOpen] = useState(false);
-    const [promptsOpen, setPromptsOpen] = useState(false);
+    const [sidePanel, setSidePanel] = useState<McpSidePanelTab | null>(null);
 
     const apiKeyPlaceholder =
         revealSecretInSnippets && app.secret_key
@@ -200,119 +196,163 @@ export default function ClientAppMcp({
         <>
             <Head title={`${app.name} — Serveur MCP (IA)`} />
             <div className="space-y-6">
-                <div className="grid gap-6 lg:grid-cols-12">
-                    <Card className="lg:col-span-5">
-                        <CardHeader>
-                            <div className="flex items-center justify-between gap-2">
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <ShieldCheck className="size-4 text-emerald-600" />
-                                    Statut &amp; Permissions MCP
-                                </CardTitle>
-                                <Badge
-                                    variant={
+                {/* En-tête & Actions Panneau Latéral */}
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <Bot className="size-6 text-emerald-600 dark:text-emerald-400" />
+                            <h1 className="text-2xl font-bold tracking-tight">
+                                Serveur MCP (Agents IA)
+                            </h1>
+                            <Badge
+                                variant={
+                                    mcpSettings.enabled
+                                        ? 'default'
+                                        : 'secondary'
+                                }
+                                className={
+                                    mcpSettings.enabled
+                                        ? 'gap-1.5 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                                        : 'gap-1.5'
+                                }
+                            >
+                                <span
+                                    className={`size-1.5 rounded-full ${
                                         mcpSettings.enabled
-                                            ? 'default'
-                                            : 'secondary'
-                                    }
-                                    className={
-                                        mcpSettings.enabled
-                                            ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
-                                            : ''
-                                    }
-                                >
-                                    {mcpSettings.enabled
-                                        ? mcpSettings.read_only
-                                            ? 'Actif · Lecture seule'
-                                            : 'Actif · Lecture & Écriture'
-                                        : 'Désactivé'}
-                                </Badge>
-                            </div>
-                            <CardDescription>
-                                Contrôlez précisément ce que les agents IA
-                                connectés avec la clé secrète{' '}
-                                <code className="font-mono text-xs">
-                                    zb_sec_...
-                                </code>{' '}
-                                peuvent inspecter ou modifier.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <form onSubmit={handleSave} className="space-y-4">
-                                <div className="flex items-start gap-3 rounded-xl border p-3.5">
-                                    <Checkbox
-                                        id="mcp-enabled"
-                                        checked={form.data.enabled}
-                                        onCheckedChange={(checked) =>
-                                            form.setData(
-                                                'enabled',
-                                                checked === true,
-                                            )
-                                        }
-                                        className="mt-0.5"
-                                    />
-                                    <div className="space-y-1">
-                                        <Label
-                                            htmlFor="mcp-enabled"
-                                            className="cursor-pointer text-sm font-semibold"
-                                        >
-                                            Activer le serveur MCP pour cette
-                                            application
-                                        </Label>
-                                        <p className="text-xs text-muted-foreground">
-                                            Autorise les requêtes Streamable
-                                            HTTP authentifiées par{' '}
-                                            <code className="font-mono">
-                                                zb_sec_...
-                                            </code>{' '}
-                                            sur{' '}
-                                            <code className="font-mono">
-                                                /mcp
-                                            </code>
-                                            . Les clés publiques{' '}
-                                            <code className="font-mono">
-                                                zb_pub_...
-                                            </code>{' '}
-                                            sont toujours refusées.
-                                        </p>
-                                    </div>
-                                </div>
+                                            ? 'bg-emerald-500'
+                                            : 'bg-muted-foreground/60'
+                                    }`}
+                                />
+                                {mcpSettings.enabled
+                                    ? mcpSettings.read_only
+                                        ? 'Actif · Lecture seule'
+                                        : 'Actif · Lecture & Écriture'
+                                    : 'Désactivé'}
+                            </Badge>
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                            Exposez les capacités de {app.name} à vos IDE et
+                            agents IA via Streamable HTTP authentifié par{' '}
+                            <code className="font-mono text-xs">
+                                zb_sec_...
+                            </code>
+                            .
+                        </p>
+                    </div>
 
-                                <div className="flex items-start gap-3 rounded-xl border p-3.5">
-                                    <Checkbox
-                                        id="mcp-read-only"
-                                        checked={form.data.read_only}
-                                        disabled={!form.data.enabled}
-                                        onCheckedChange={(checked) =>
-                                            handleToggleReadOnly(
-                                                checked === true,
-                                            )
-                                        }
-                                        className="mt-0.5"
-                                    />
-                                    <div className="space-y-1">
-                                        <Label
-                                            htmlFor="mcp-read-only"
-                                            className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold"
-                                        >
-                                            <Lock className="size-3.5 text-emerald-600" />
-                                            Mode Lecture seule (recommandé)
-                                        </Label>
-                                        <p className="text-xs text-muted-foreground">
-                                            Expose uniquement les outils
-                                            d&apos;inspection (collections,
-                                            schémas, requêtes, utilisateurs,
-                                            fichiers, code des functions) et
-                                            masque toute mutation.
-                                        </p>
-                                    </div>
-                                </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => setSidePanel('connect')}
+                        >
+                            <Plug className="mr-1.5 size-3.5" />
+                            Connecter un IDE
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setSidePanel('resources')}
+                        >
+                            <Bot className="mr-1.5 size-3.5 text-emerald-600 dark:text-emerald-400" />
+                            Resources ({mcpResources.length})
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setSidePanel('prompts')}
+                        >
+                            <Sparkles className="mr-1.5 size-3.5 text-emerald-600 dark:text-emerald-400" />
+                            Prompts ({mcpPrompts.length})
+                        </Button>
+                    </div>
+                </div>
 
-                                <div className="space-y-3 rounded-xl border border-dashed p-3.5">
-                                    <p className="text-xs font-semibold text-muted-foreground uppercase">
-                                        Permissions avancées (nécessite mode
-                                        écriture)
+                {/* Statut & Permissions MCP */}
+                <Card>
+                    <CardHeader>
+                        <div className="flex items-center justify-between gap-2">
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <ShieldCheck className="size-4 text-emerald-600" />
+                                Statut &amp; Permissions MCP
+                            </CardTitle>
+                        </div>
+                        <CardDescription>
+                            Contrôlez précisément ce que les agents IA connectés
+                            avec la clé secrète{' '}
+                            <code className="font-mono text-xs">
+                                zb_sec_...
+                            </code>{' '}
+                            peuvent inspecter ou modifier.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <form onSubmit={handleSave} className="space-y-4">
+                            <ServiceActivationToggle
+                                id="mcp-enabled"
+                                icon={Bot}
+                                title="Activer le serveur MCP pour cette application"
+                                description={
+                                    <>
+                                        Autorise les requêtes Streamable HTTP
+                                        authentifiées par{' '}
+                                        <code className="font-mono">
+                                            zb_sec_...
+                                        </code>{' '}
+                                        sur{' '}
+                                        <code className="font-mono">/mcp</code>.
+                                        Les clés publiques{' '}
+                                        <code className="font-mono">
+                                            zb_pub_...
+                                        </code>{' '}
+                                        sont toujours refusées.
+                                    </>
+                                }
+                                checked={form.data.enabled}
+                                savedChecked={mcpSettings.enabled}
+                                onCheckedChange={(checked) =>
+                                    form.setData('enabled', checked)
+                                }
+                                activeLabel="Activé"
+                                inactiveLabel="Désactivé"
+                            />
+
+                            <div className="flex items-start gap-3 rounded-xl border p-3.5">
+                                <Checkbox
+                                    id="mcp-read-only"
+                                    checked={form.data.read_only}
+                                    disabled={!form.data.enabled}
+                                    onCheckedChange={(checked) =>
+                                        handleToggleReadOnly(checked === true)
+                                    }
+                                    className="mt-0.5"
+                                />
+                                <div className="space-y-1">
+                                    <Label
+                                        htmlFor="mcp-read-only"
+                                        className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold"
+                                    >
+                                        <Lock className="size-3.5 text-emerald-600" />
+                                        Mode Lecture seule (recommandé)
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Expose uniquement les outils
+                                        d&apos;inspection (collections, schémas,
+                                        requêtes, utilisateurs, fichiers, code
+                                        des functions) et masque toute mutation.
                                     </p>
+                                </div>
+                            </div>
 
+                            <div className="space-y-3 rounded-xl border border-dashed p-3.5">
+                                <p className="text-xs font-semibold text-muted-foreground uppercase">
+                                    Permissions avancées (nécessite mode
+                                    écriture)
+                                </p>
+
+                                <div className="grid gap-3 md:grid-cols-2">
                                     <div className="flex items-start gap-3">
                                         <Checkbox
                                             id="mcp-allow-functions"
@@ -463,147 +503,36 @@ export default function ClientAppMcp({
                                         </div>
                                     </div>
                                 </div>
+                            </div>
 
-                                {form.data.enabled && !form.data.read_only && (
-                                    <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
-                                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                                        <span>
-                                            <strong>
-                                                Mode écriture activé :
-                                            </strong>{' '}
-                                            les agents connectés pourront créer,
-                                            modifier et supprimer des
-                                            collections ou documents NoSQL. Les
-                                            actions destructives restent
-                                            annotées{' '}
-                                            <code className="font-mono">
-                                                destructiveHint
-                                            </code>
-                                            .
-                                        </span>
-                                    </div>
-                                )}
+                            {form.data.enabled && !form.data.read_only && (
+                                <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
+                                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                                    <span>
+                                        <strong>Mode écriture activé :</strong>{' '}
+                                        les agents connectés pourront créer,
+                                        modifier et supprimer des collections ou
+                                        documents NoSQL. Les actions
+                                        destructives restent annotées{' '}
+                                        <code className="font-mono">
+                                            destructiveHint
+                                        </code>
+                                        .
+                                    </span>
+                                </div>
+                            )}
 
+                            <div className="flex justify-end">
                                 <Button
                                     type="submit"
-                                    className="w-full"
                                     disabled={form.processing}
                                 >
                                     Enregistrer la configuration MCP
                                 </Button>
-                            </form>
-                        </CardContent>
-                    </Card>
-
-                    <Card className="lg:col-span-7">
-                        <CardHeader>
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <CardTitle className="flex items-center gap-2 text-base">
-                                        <Plug className="size-4 text-emerald-600" />
-                                        Connecter votre IDE ou Agent IA
-                                    </CardTitle>
-                                    <CardDescription>
-                                        Transport Streamable HTTP standard MCP
-                                        (aucun paquet local à installer).
-                                    </CardDescription>
-                                </div>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() =>
-                                        setRevealSecretInSnippets(
-                                            !revealSecretInSnippets,
-                                        )
-                                    }
-                                >
-                                    {revealSecretInSnippets ? (
-                                        <>
-                                            <EyeOff className="mr-1.5 size-3.5" />
-                                            Masquer la clé
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Eye className="mr-1.5 size-3.5" />
-                                            Injecter ma clé secrète
-                                        </>
-                                    )}
-                                </Button>
                             </div>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="flex items-center justify-between gap-2 rounded-xl border bg-muted/40 px-3.5 py-2.5">
-                                <div className="min-w-0">
-                                    <p className="text-[11px] font-semibold text-muted-foreground uppercase">
-                                        Endpoint MCP (POST)
-                                    </p>
-                                    <p className="truncate font-mono text-xs font-medium">
-                                        {mcpEndpointUrl}
-                                    </p>
-                                </div>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={handleCopyEndpoint}
-                                >
-                                    {copiedEndpoint ? (
-                                        <>
-                                            <Check className="mr-1.5 size-3.5 text-emerald-600" />
-                                            Copié
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Copy className="mr-1.5 size-3.5" />
-                                            Copier
-                                        </>
-                                    )}
-                                </Button>
-                            </div>
-
-                            <div className="flex flex-wrap gap-2">
-                                {(
-                                    Object.entries(snippets) as [
-                                        ClientTab,
-                                        (typeof snippets)[ClientTab],
-                                    ][]
-                                ).map(([key, item]) => (
-                                    <Button
-                                        key={key}
-                                        type="button"
-                                        size="sm"
-                                        variant={
-                                            activeClient === key
-                                                ? 'default'
-                                                : 'secondary'
-                                        }
-                                        onClick={() => setActiveClient(key)}
-                                    >
-                                        {item.label}
-                                    </Button>
-                                ))}
-                            </div>
-
-                            <PrismCodeBlock
-                                code={currentSnippet.code}
-                                language={currentSnippet.language}
-                                title={currentSnippet.title}
-                            />
-
-                            <div className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground">
-                                <span className="font-semibold text-foreground">
-                                    Note de sécurité :
-                                </span>{' '}
-                                Les valeurs des variables d&apos;environnement (
-                                <code className="font-mono">.env</code>), les
-                                mots de passe hashés et les tokens d&apos;accès
-                                utilisateurs ne sont jamais renvoyés par les
-                                outils MCP.
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
+                        </form>
+                    </CardContent>
+                </Card>
 
                 <Card>
                     <CardHeader>
@@ -688,357 +617,404 @@ export default function ClientAppMcp({
                         </div>
                     </CardContent>
                 </Card>
-
-                <div className="grid items-start gap-6 lg:grid-cols-2">
-                    <Collapsible
-                        open={resourcesOpen}
-                        onOpenChange={setResourcesOpen}
-                    >
-                        <Card>
-                            <CollapsibleTrigger asChild>
-                                <button
-                                    type="button"
-                                    className="w-full cursor-pointer text-left transition-colors hover:bg-muted/30"
-                                >
-                                    <CardHeader>
-                                        <div className="flex items-center justify-between gap-3">
-                                            <CardTitle className="flex items-center gap-2 text-base">
-                                                <Bot className="size-4 text-emerald-600" />
-                                                Resources MCP (
-                                                {mcpResources.length})
-                                            </CardTitle>
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                                                {resourcesOpen
-                                                    ? 'Masquer'
-                                                    : 'Afficher'}
-                                                <ChevronDown
-                                                    className={`size-4 transition-transform duration-200 ${
-                                                        resourcesOpen
-                                                            ? 'rotate-180'
-                                                            : ''
-                                                    }`}
-                                                />
-                                            </span>
-                                        </div>
-                                        <CardDescription>
-                                            Contexte en lecture seule attachable
-                                            directement dans vos conversations
-                                            IA via leur URI{' '}
-                                            <code className="font-mono text-xs">
-                                                zenbase://
-                                            </code>
-                                            .
-                                        </CardDescription>
-                                    </CardHeader>
-                                </button>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                                <CardContent className="space-y-4 border-t pt-4">
-                                    <div className="rounded-xl border border-dashed bg-muted/30 p-3 text-xs text-muted-foreground">
-                                        <p className="font-semibold text-foreground">
-                                            Comment utiliser les Resources ?
-                                        </p>
-                                        <ul className="mt-1.5 list-disc space-y-1 pl-4">
-                                            <li>
-                                                <strong>
-                                                    Tous les clients
-                                                </strong>{' '}
-                                                : mentionnez simplement
-                                                l&apos;URI dans votre message
-                                                (ex.{' '}
-                                                <code className="font-mono">
-                                                    Lis zenbase://app/overview
-                                                </code>
-                                                ).
-                                            </li>
-                                            <li>
-                                                <strong>Claude Code</strong> :
-                                                tapez{' '}
-                                                <code className="font-mono">
-                                                    @
-                                                </code>{' '}
-                                                pour auto-compléter une
-                                                ressource MCP.
-                                            </li>
-                                            <li>
-                                                <strong>
-                                                    VS Code (Copilot)
-                                                </strong>{' '}
-                                                : utilisez{' '}
-                                                <code className="font-mono">
-                                                    #
-                                                </code>{' '}
-                                                ou{' '}
-                                                <em>
-                                                    Add Context → MCP Resources
-                                                </em>
-                                                .
-                                            </li>
-                                            <li>
-                                                <strong>Templates URI</strong> :
-                                                remplacez{' '}
-                                                <code className="font-mono">
-                                                    {'{collection}'}
-                                                </code>{' '}
-                                                ou{' '}
-                                                <code className="font-mono">
-                                                    {'{function}'}
-                                                </code>{' '}
-                                                par le nom réel de votre
-                                                ressource.
-                                            </li>
-                                        </ul>
-                                    </div>
-
-                                    <div className="space-y-3">
-                                        {mcpResources.map((resource) => {
-                                            const copyKey = `resource:${resource.uri}`;
-
-                                            return (
-                                                <div
-                                                    key={resource.uri}
-                                                    className="space-y-2 rounded-lg border p-3.5"
-                                                >
-                                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                                            <code className="truncate font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                                                                {resource.uri}
-                                                            </code>
-                                                            <Badge
-                                                                variant={
-                                                                    resource.is_template
-                                                                        ? 'default'
-                                                                        : 'secondary'
-                                                                }
-                                                                className={
-                                                                    resource.is_template
-                                                                        ? 'bg-emerald-600/15 text-[10px] text-emerald-700 hover:bg-emerald-600/15 dark:text-emerald-300'
-                                                                        : 'text-[10px]'
-                                                                }
-                                                            >
-                                                                {resource.is_template
-                                                                    ? 'Template URI'
-                                                                    : 'Statique'}
-                                                            </Badge>
-                                                            <Badge
-                                                                variant="outline"
-                                                                className="font-mono text-[10px]"
-                                                            >
-                                                                {
-                                                                    resource.mime_type
-                                                                }
-                                                            </Badge>
-                                                        </div>
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            className="h-7 px-2 text-xs"
-                                                            onClick={() =>
-                                                                handleCopyText(
-                                                                    copyKey,
-                                                                    resource.uri,
-                                                                )
-                                                            }
-                                                        >
-                                                            {copiedItem ===
-                                                            copyKey ? (
-                                                                <>
-                                                                    <Check className="mr-1 size-3 text-emerald-600" />
-                                                                    Copié
-                                                                </>
-                                                            ) : (
-                                                                <>
-                                                                    <Copy className="mr-1 size-3" />
-                                                                    URI
-                                                                </>
-                                                            )}
-                                                        </Button>
-                                                    </div>
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {resource.description}
-                                                    </p>
-                                                    <p className="rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-                                                        <span className="font-semibold text-foreground">
-                                                            Exemple :
-                                                        </span>{' '}
-                                                        {resource.usage_example}
-                                                    </p>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </CardContent>
-                            </CollapsibleContent>
-                        </Card>
-                    </Collapsible>
-
-                    <Collapsible
-                        open={promptsOpen}
-                        onOpenChange={setPromptsOpen}
-                    >
-                        <Card>
-                            <CollapsibleTrigger asChild>
-                                <button
-                                    type="button"
-                                    className="w-full cursor-pointer text-left transition-colors hover:bg-muted/30"
-                                >
-                                    <CardHeader>
-                                        <div className="flex items-center justify-between gap-3">
-                                            <CardTitle className="flex items-center gap-2 text-base">
-                                                <Sparkles className="size-4 text-emerald-600" />
-                                                Commandes guidées / Prompts (
-                                                {mcpPrompts.length})
-                                            </CardTitle>
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                                                {promptsOpen
-                                                    ? 'Masquer'
-                                                    : 'Afficher'}
-                                                <ChevronDown
-                                                    className={`size-4 transition-transform duration-200 ${
-                                                        promptsOpen
-                                                            ? 'rotate-180'
-                                                            : ''
-                                                    }`}
-                                                />
-                                            </span>
-                                        </div>
-                                        <CardDescription>
-                                            Commandes expertes prêtes à
-                                            l&apos;emploi qui injectent
-                                            automatiquement le contexte réel de
-                                            votre application (collections,
-                                            schémas, code, logs, CORS).
-                                        </CardDescription>
-                                    </CardHeader>
-                                </button>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                                <CardContent className="space-y-4 border-t pt-4">
-                                    <div className="rounded-xl border border-dashed bg-muted/30 p-3 text-xs text-muted-foreground">
-                                        <p className="font-semibold text-foreground">
-                                            Comment lancer une commande guidée ?
-                                        </p>
-                                        <ul className="mt-1.5 list-disc space-y-1 pl-4">
-                                            <li>
-                                                Dans{' '}
-                                                <strong>
-                                                    Claude Code, VS Code ou
-                                                    Cursor
-                                                </strong>
-                                                , tapez{' '}
-                                                <code className="font-mono">
-                                                    /
-                                                </code>{' '}
-                                                puis sélectionnez le prompt MCP
-                                                et renseignez ses arguments.
-                                            </li>
-                                            <li>
-                                                Vous pouvez aussi demander en
-                                                langage naturel :{' '}
-                                                <em>
-                                                    « Utilise le prompt MCP
-                                                    debug-web-function pour la
-                                                    fonction create-order »
-                                                </em>
-                                                .
-                                            </li>
-                                        </ul>
-                                    </div>
-
-                                    <div className="space-y-3">
-                                        {mcpPrompts.map((prompt) => {
-                                            const commandText = `/${prompt.name}`;
-                                            const copyKey = `prompt:${prompt.name}`;
-
-                                            return (
-                                                <div
-                                                    key={prompt.name}
-                                                    className="space-y-2 rounded-lg border p-3.5"
-                                                >
-                                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                                        <code className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                                                            {commandText}
-                                                        </code>
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            className="h-7 px-2 text-xs"
-                                                            onClick={() =>
-                                                                handleCopyText(
-                                                                    copyKey,
-                                                                    commandText,
-                                                                )
-                                                            }
-                                                        >
-                                                            {copiedItem ===
-                                                            copyKey ? (
-                                                                <>
-                                                                    <Check className="mr-1 size-3 text-emerald-600" />
-                                                                    Copié
-                                                                </>
-                                                            ) : (
-                                                                <>
-                                                                    <Copy className="mr-1 size-3" />
-                                                                    Copier
-                                                                </>
-                                                            )}
-                                                        </Button>
-                                                    </div>
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {prompt.description}
-                                                    </p>
-                                                    {prompt.arguments.length >
-                                                    0 ? (
-                                                        <div className="flex flex-wrap gap-1.5">
-                                                            {prompt.arguments.map(
-                                                                (arg) => (
-                                                                    <Badge
-                                                                        key={
-                                                                            arg.name
-                                                                        }
-                                                                        variant="outline"
-                                                                        title={
-                                                                            arg.description
-                                                                        }
-                                                                        className="font-mono text-[10px]"
-                                                                    >
-                                                                        {
-                                                                            arg.name
-                                                                        }
-                                                                        {arg.required
-                                                                            ? ' *'
-                                                                            : ' (opt)'}
-                                                                    </Badge>
-                                                                ),
-                                                            )}
-                                                        </div>
-                                                    ) : (
-                                                        <Badge
-                                                            variant="secondary"
-                                                            className="text-[10px]"
-                                                        >
-                                                            Aucun argument
-                                                            requis
-                                                        </Badge>
-                                                    )}
-                                                    <p className="rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-                                                        <span className="font-semibold text-foreground">
-                                                            Cas d&apos;usage :
-                                                        </span>{' '}
-                                                        {prompt.use_case}
-                                                    </p>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </CardContent>
-                            </CollapsibleContent>
-                        </Card>
-                    </Collapsible>
-                </div>
             </div>
+
+            {/* Panneau latéral flottant : Connexion IDE, Resources & Prompts */}
+            <FloatingSidePanel
+                open={sidePanel !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setSidePanel(null);
+                    }
+                }}
+                storageKey="mcp-drawer"
+                defaultWidth={640}
+                icon={
+                    sidePanel === 'resources' ? (
+                        <Bot className="size-4" />
+                    ) : sidePanel === 'prompts' ? (
+                        <Sparkles className="size-4" />
+                    ) : (
+                        <Plug className="size-4" />
+                    )
+                }
+                title={
+                    sidePanel === 'resources'
+                        ? `Resources MCP (${mcpResources.length})`
+                        : sidePanel === 'prompts'
+                          ? `Commandes guidées / Prompts (${mcpPrompts.length})`
+                          : 'Connecter votre IDE ou Agent IA'
+                }
+                description={
+                    sidePanel === 'resources'
+                        ? 'Contexte en lecture seule attachable directement dans vos conversations IA via zenbase://.'
+                        : sidePanel === 'prompts'
+                          ? 'Commandes expertes prêtes à l’emploi injectant le contexte réel de votre application.'
+                          : 'Transport Streamable HTTP standard MCP (aucun paquet local à installer).'
+                }
+                headerExtra={
+                    <div className="grid grid-cols-3 rounded-lg border bg-muted/40 p-0.5 text-xs">
+                        <button
+                            type="button"
+                            onClick={() => setSidePanel('connect')}
+                            className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                                sidePanel === 'connect'
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Connecter IDE
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setSidePanel('resources')}
+                            className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                                sidePanel === 'resources'
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Resources ({mcpResources.length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setSidePanel('prompts')}
+                            className={`rounded-md px-2.5 py-1.5 font-medium transition ${
+                                sidePanel === 'prompts'
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Prompts ({mcpPrompts.length})
+                        </button>
+                    </div>
+                }
+            >
+                {sidePanel === 'connect' && (
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between gap-2 rounded-xl border bg-muted/40 px-3.5 py-2.5">
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-semibold text-muted-foreground uppercase">
+                                    Endpoint MCP (POST)
+                                </p>
+                                <p className="truncate font-mono text-xs font-medium">
+                                    {mcpEndpointUrl}
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={handleCopyEndpoint}
+                            >
+                                {copiedEndpoint ? (
+                                    <>
+                                        <Check className="mr-1.5 size-3.5 text-emerald-600" />
+                                        Copié
+                                    </>
+                                ) : (
+                                    <>
+                                        <Copy className="mr-1.5 size-3.5" />
+                                        Copier
+                                    </>
+                                )}
+                            </Button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap gap-1.5">
+                                {(
+                                    Object.entries(snippets) as [
+                                        ClientTab,
+                                        (typeof snippets)[ClientTab],
+                                    ][]
+                                ).map(([key, item]) => (
+                                    <Button
+                                        key={key}
+                                        type="button"
+                                        size="sm"
+                                        variant={
+                                            activeClient === key
+                                                ? 'default'
+                                                : 'secondary'
+                                        }
+                                        onClick={() => setActiveClient(key)}
+                                    >
+                                        {item.label}
+                                    </Button>
+                                ))}
+                            </div>
+
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    setRevealSecretInSnippets(
+                                        !revealSecretInSnippets,
+                                    )
+                                }
+                            >
+                                {revealSecretInSnippets ? (
+                                    <>
+                                        <EyeOff className="mr-1.5 size-3.5" />
+                                        Masquer la clé
+                                    </>
+                                ) : (
+                                    <>
+                                        <Eye className="mr-1.5 size-3.5" />
+                                        Injecter ma clé secrète
+                                    </>
+                                )}
+                            </Button>
+                        </div>
+
+                        <PrismCodeBlock
+                            code={currentSnippet.code}
+                            language={currentSnippet.language}
+                            title={currentSnippet.title}
+                        />
+
+                        <div className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground">
+                            <span className="font-semibold text-foreground">
+                                Note de sécurité :
+                            </span>{' '}
+                            Les valeurs des variables d&apos;environnement (
+                            <code className="font-mono">.env</code>), les mots
+                            de passe hashés et les tokens d&apos;accès
+                            utilisateurs ne sont jamais renvoyés par les outils
+                            MCP.
+                        </div>
+                    </div>
+                )}
+
+                {sidePanel === 'resources' && (
+                    <div className="space-y-4">
+                        <div className="rounded-xl border border-dashed bg-muted/30 p-3 text-xs text-muted-foreground">
+                            <p className="font-semibold text-foreground">
+                                Comment utiliser les Resources ?
+                            </p>
+                            <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                                <li>
+                                    <strong>Tous les clients</strong> :
+                                    mentionnez simplement l&apos;URI dans votre
+                                    message (ex.{' '}
+                                    <code className="font-mono">
+                                        Lis zenbase://app/overview
+                                    </code>
+                                    ).
+                                </li>
+                                <li>
+                                    <strong>Claude Code</strong> : tapez{' '}
+                                    <code className="font-mono">@</code> pour
+                                    auto-compléter une ressource MCP.
+                                </li>
+                                <li>
+                                    <strong>VS Code (Copilot)</strong> :
+                                    utilisez{' '}
+                                    <code className="font-mono">#</code> ou{' '}
+                                    <em>Add Context → MCP Resources</em>.
+                                </li>
+                                <li>
+                                    <strong>Templates URI</strong> : remplacez{' '}
+                                    <code className="font-mono">
+                                        {'{collection}'}
+                                    </code>{' '}
+                                    ou{' '}
+                                    <code className="font-mono">
+                                        {'{function}'}
+                                    </code>{' '}
+                                    par le nom réel de votre ressource.
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div className="space-y-3">
+                            {mcpResources.map((resource) => {
+                                const copyKey = `resource:${resource.uri}`;
+
+                                return (
+                                    <div
+                                        key={resource.uri}
+                                        className="space-y-2 rounded-lg border p-3.5"
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                                <code className="truncate font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                                                    {resource.uri}
+                                                </code>
+                                                <Badge
+                                                    variant={
+                                                        resource.is_template
+                                                            ? 'default'
+                                                            : 'secondary'
+                                                    }
+                                                    className={
+                                                        resource.is_template
+                                                            ? 'bg-emerald-600/15 text-[10px] text-emerald-700 hover:bg-emerald-600/15 dark:text-emerald-300'
+                                                            : 'text-[10px]'
+                                                    }
+                                                >
+                                                    {resource.is_template
+                                                        ? 'Template URI'
+                                                        : 'Statique'}
+                                                </Badge>
+                                                <Badge
+                                                    variant="outline"
+                                                    className="font-mono text-[10px]"
+                                                >
+                                                    {resource.mime_type}
+                                                </Badge>
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                className="h-7 px-2 text-xs"
+                                                onClick={() =>
+                                                    handleCopyText(
+                                                        copyKey,
+                                                        resource.uri,
+                                                    )
+                                                }
+                                            >
+                                                {copiedItem === copyKey ? (
+                                                    <>
+                                                        <Check className="mr-1 size-3 text-emerald-600" />
+                                                        Copié
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Copy className="mr-1 size-3" />
+                                                        URI
+                                                    </>
+                                                )}
+                                            </Button>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            {resource.description}
+                                        </p>
+                                        <p className="rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                                            <span className="font-semibold text-foreground">
+                                                Exemple :
+                                            </span>{' '}
+                                            {resource.usage_example}
+                                        </p>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {sidePanel === 'prompts' && (
+                    <div className="space-y-4">
+                        <div className="rounded-xl border border-dashed bg-muted/30 p-3 text-xs text-muted-foreground">
+                            <p className="font-semibold text-foreground">
+                                Comment lancer une commande guidée ?
+                            </p>
+                            <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                                <li>
+                                    Dans{' '}
+                                    <strong>
+                                        Claude Code, VS Code ou Cursor
+                                    </strong>
+                                    , tapez <code className="font-mono">/</code>{' '}
+                                    puis sélectionnez le prompt MCP et
+                                    renseignez ses arguments.
+                                </li>
+                                <li>
+                                    Vous pouvez aussi demander en langage
+                                    naturel :{' '}
+                                    <em>
+                                        « Utilise le prompt MCP
+                                        debug-web-function pour la fonction
+                                        create-order »
+                                    </em>
+                                    .
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div className="space-y-3">
+                            {mcpPrompts.map((prompt) => {
+                                const commandText = `/${prompt.name}`;
+                                const copyKey = `prompt:${prompt.name}`;
+
+                                return (
+                                    <div
+                                        key={prompt.name}
+                                        className="space-y-2 rounded-lg border p-3.5"
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <code className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                                                {commandText}
+                                            </code>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                className="h-7 px-2 text-xs"
+                                                onClick={() =>
+                                                    handleCopyText(
+                                                        copyKey,
+                                                        commandText,
+                                                    )
+                                                }
+                                            >
+                                                {copiedItem === copyKey ? (
+                                                    <>
+                                                        <Check className="mr-1 size-3 text-emerald-600" />
+                                                        Copié
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Copy className="mr-1 size-3" />
+                                                        Copier
+                                                    </>
+                                                )}
+                                            </Button>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            {prompt.description}
+                                        </p>
+                                        {prompt.arguments.length > 0 ? (
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {prompt.arguments.map((arg) => (
+                                                    <Badge
+                                                        key={arg.name}
+                                                        variant="outline"
+                                                        title={arg.description}
+                                                        className="font-mono text-[10px]"
+                                                    >
+                                                        {arg.name}
+                                                        {arg.required
+                                                            ? ' *'
+                                                            : ' (opt)'}
+                                                    </Badge>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <Badge
+                                                variant="secondary"
+                                                className="text-[10px]"
+                                            >
+                                                Aucun argument requis
+                                            </Badge>
+                                        )}
+                                        <p className="rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                                            <span className="font-semibold text-foreground">
+                                                Cas d&apos;usage :
+                                            </span>{' '}
+                                            {prompt.use_case}
+                                        </p>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+            </FloatingSidePanel>
         </>
     );
 }

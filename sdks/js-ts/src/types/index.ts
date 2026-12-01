@@ -135,6 +135,65 @@ export interface ZenbaseOtpDispatchResult {
     error: string | null;
 }
 
+export interface ZenbaseForgotPasswordOptions {
+    /**
+     * URL optionnelle de votre page frontend de réinitialisation (validée contre les origines CORS).
+     * Zenbase y ajoutera `?token=...&email=...` dans l'e-mail envoyé à l'utilisateur.
+     */
+    redirectUrl?: string;
+}
+
+export interface ZenbaseForgotPasswordResult {
+    sent: boolean;
+    expires_in_minutes: number | null;
+    data: {
+        sent: boolean;
+        expires_in_minutes: number;
+    } | null;
+    error: string | null;
+}
+
+export interface ZenbaseVerifyPasswordResetParams {
+    email?: string;
+    code?: string;
+    token?: string;
+}
+
+export interface ZenbaseVerifyPasswordResetResult {
+    valid: boolean;
+    email: string | null;
+    expires_at: string | null;
+    data: {
+        valid: boolean;
+        email: string;
+        expires_at: string | null;
+    } | null;
+    error: string | null;
+}
+
+export interface ZenbaseResetPasswordParams {
+    email?: string;
+    code?: string;
+    token?: string;
+    newPassword: string;
+    /**
+     * Ouvre automatiquement une nouvelle session authentifiée après réinitialisation (défaut : `true`).
+     */
+    signIn?: boolean;
+}
+
+export interface ZenbaseResetPasswordResult {
+    reset: boolean;
+    user: ZenbaseUser | null;
+    token: string | null;
+    data: {
+        reset: boolean;
+        user: ZenbaseUser;
+        token: string | null;
+    } | null;
+    error: string | null;
+}
+
 export interface ZenbaseStoredFile {
     id: string;
     url: string;
@@ -168,8 +227,11 @@ export interface ZenbaseBatchDeleteResult {
     failed: Array<{ file: string; error: string }>;
 }
 
+export type ZenbaseFunctionRuntime = 'js' | 'php';
+
 export interface ZenbaseFunctionSummary {
     name: string;
+    runtime?: ZenbaseFunctionRuntime;
     description: string | null;
     is_active: boolean;
     created_at: string;

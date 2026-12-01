@@ -44,24 +44,14 @@ class SupportReplyMail extends Mailable
      */
     public function content(): Content
     {
-        $subject = e($this->supportMessage->subject);
-        $adminName = e($this->adminName);
-        $replyHtml = nl2br(e($this->replyBody));
-        $threadUrl = e(url('/dashboard/support?message='.$this->supportMessage->id));
-
         return new Content(
-            htmlString: "
-                <div style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; color: #18181b;\">
-                    <h2 style=\"margin: 0 0 8px; font-size: 18px;\">Réponse du support Zenbase</h2>
-                    <p style=\"margin: 0 0 16px; font-size: 13px; color: #71717a;\">Sujet : <strong>{$subject}</strong> · Répondu par {$adminName}</p>
-                    <div style=\"background: #f4f4f5; border-radius: 8px; padding: 16px; font-size: 14px; line-height: 1.6;\">
-                        {$replyHtml}
-                    </div>
-                    <div style=\"margin-top: 20px; font-size: 12px; color: #71717a;\">
-                        <a href=\"{$threadUrl}\" style=\"color: #059669;\">Consulter la discussion sur Zenbase</a>
-                    </div>
-                </div>
-            ",
+            view: 'emails.support-reply',
+            with: [
+                'subjectText' => $this->supportMessage->subject,
+                'adminName' => $this->adminName,
+                'replyBody' => $this->replyBody,
+                'threadUrl' => url('/dashboard/support?message='.$this->supportMessage->id),
+            ],
         );
     }
 }

@@ -249,5 +249,107 @@ void main() {
       await zb.dispose();
       await zbRestored.dispose();
     });
+
+    test('handles forgotPassword, verifyPasswordReset, and resetPassword flow',
+        () async {
+      final events = <ZenbaseAuthEvent>[];
+      final mockClient = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+
+        if (request.url.path == '/api/v1/auth/forgot-password') {
+          expect(body['email'], equals('reset@example.test'));
+          expect(body['redirect_url'], equals('https://app.example.test/reset'));
+          return http.Response(
+            jsonEncode({
+              'data': {'sent': true, 'expires_in_minutes': 15},
+              'error': null,
+            }),
+            200,
+          );
+        }
+
+        if (request.url.path == '/api/v1/auth/reset-password/verify') {
+          expect(body['email'], equals('reset@example.test'));
+          expect(body['code'], equals('654321'));
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'valid': true,
+                'email': 'reset@example.test',
+                'expires_at': '2026-12-01T23:59:00Z',
+              },
+              'error': null,
+            }),
+            200,
+          );
+        }
+
+        if (request.url.path == '/api/v1/auth/reset-password') {
+          expect(body['code'], equals('654321'));
+          expect(body['new_password'], equals('newSecretPass123'));
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'reset': true,
+                'user': {
+                  'id': 'u-reset',
+                  'email': 'reset@example.test',
+                  'auth_method': 'password',
+                  'is_blocked': false,
+                },
+                'token': 'zb_token_after_reset',
+              },
+              'error': null,
+            }),
+            200,
+          );
+        }
+
+        return http.Response(
+            jsonEncode({'data': null, 'error': 'Unhandled'}), 500);
+      });
+
+      final storage = InMemoryTokenStorage();
+      final zb = Zenbase(
+        ZenbaseConfig(
+          endpoint: 'https://api.zenbase.test',
+          apiKey: 'zb_pub_key',
+          httpClient: mockClient,
+          tokenStorage: storage,
+        ),
+      );
+
+      final sub = zb.auth.onAuthStateChange.listen((e) => events.add(e.event));
+
+      final forgot = await zb.auth.forgotPassword(
+        'reset@example.test',
+        redirectUrl: 'https://app.example.test/reset',
+      );
+      expect(forgot.isSuccess, isTrue);
+      expect(forgot.expiresInMinutes, equals(15));
+
+      final verified = await zb.auth.verifyPasswordReset(
+        email: 'reset@example.test',
+        code: '654321',
+      );
+      expect(verified.isValid, isTrue);
+      expect(verified.email, equals('reset@example.test'));
+
+      final reset = await zb.auth.resetPassword(
+        email: 'reset@example.test',
+        code: '654321',
+        newPassword: 'newSecretPass123',
+      );
+      expect(reset.isSuccess, isTrue);
+      expect(reset.isAuthenticated, isTrue);
+      expect(storage.read(), equals('zb_token_after_reset'));
+      expect(zb.auth.currentUser?.id, equals('u-reset'));
+
+      await Future<void>.delayed(Duration.zero);
+      expect(events, equals([ZenbaseAuthEvent.signedIn]));
+
+      await sub.cancel();
+      await zb.dispose();
+    });
   });
 }

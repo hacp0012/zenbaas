@@ -6,6 +6,7 @@ use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Services\DashboardRealtimeService;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
@@ -31,7 +32,7 @@ class CreateNewUser implements CreatesNewUsers
             ? now()->addDays($defaults['default_user_expiration_days'])
             : null;
 
-        return User::create([
+        $user = User::create([
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => $input['password'],
@@ -42,5 +43,11 @@ class CreateNewUser implements CreatesNewUsers
             'max_connections_per_app' => $defaults['default_user_max_connections_per_app'],
             'expires_at' => $expiresAt,
         ]);
+
+        app(DashboardRealtimeService::class)->notifyAdminSupervision('user.registered', [
+            'user_id' => $user->id,
+        ]);
+
+        return $user;
     }
 }

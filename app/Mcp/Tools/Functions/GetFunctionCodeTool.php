@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('get_function_code')]
-#[Description('Read the PHP source code, declared environment variable key names (never secret values), and recent execution logs of a specific serverless Web Function.')]
+#[Description('Read the runtime (js or php), source code, declared environment variable key names (never secret values), and recent execution logs of a specific serverless Web Function.')]
 #[IsReadOnly]
 class GetFunctionCodeTool extends Tool
 {
@@ -50,6 +50,7 @@ class GetFunctionCodeTool extends Tool
         return Response::text(json_encode([
             'id' => $function->id,
             'name' => $function->name,
+            'runtime' => $function->runtime ?: AppFunction::RUNTIME_PHP,
             'description' => $function->description,
             'is_active' => $function->is_active,
             'code' => $function->code,

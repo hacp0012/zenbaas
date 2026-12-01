@@ -69,6 +69,53 @@ const { data: pwdResult, error: pwdError } = await zb.auth.updatePassword(
 );
 ```
 
+> **Astuce post-OTP :** Si un utilisateur vient de se connecter via `zb.auth.verifyOtp(...)` (dans les 10 dernières minutes), il peut appeler `zb.auth.updatePassword(null, 'nouveauMotDePasse')` sans renseigner son ancien mot de passe.
+
+---
+
+## 3 bis. Mot de passe oublié & réinitialisation (`forgotPassword` / `resetPassword`)
+
+Zenbase prend en charge **deux modes** complémentaires dans un même flux (valable **15 minutes**, **5 tentatives max**, usage unique, anti-énumération) :
+
+### Option A — Code à 6 chiffres (idéal Mobile / SPA)
+
+```typescript
+// 1. Envoyer l'e-mail de réinitialisation (code 6 chiffres)
+await zb.auth.forgotPassword('alice@exemple.com');
+
+// 2. (Optionnel) Vérifier le code avant d'afficher l'écran "Nouveau mot de passe"
+const check = await zb.auth.verifyPasswordReset({
+  email: 'alice@exemple.com',
+  code: '482910',
+});
+
+// 3. Définir le nouveau mot de passe (révoque l'ancienne session et ouvre une nouvelle session)
+const { reset, user, token, error } = await zb.auth.resetPassword({
+  email: 'alice@exemple.com',
+  code: '482910',
+  newPassword: 'nouveauMotDePasseTresSecurise',
+  signIn: true, // défaut : true
+});
+```
+
+### Option B — Lien cliquable Web (`redirectUrl` validé par CORS)
+
+```typescript
+// 1. Fournir l'URL de votre page de réinitialisation (son origine doit être autorisée en CORS)
+await zb.auth.forgotPassword('alice@exemple.com', {
+  redirectUrl: 'https://mon-app.com/reset-password',
+});
+// L'e-mail reçu contient un bouton vers : https://mon-app.com/reset-password?token=...&email=...
+
+// 2. Sur votre page /reset-password, lire ?token=... dans l'URL puis réinitialiser :
+const params = new URLSearchParams(window.location.search);
+const { reset, user, error } = await zb.auth.resetPassword({
+  token: params.get('token') ?? '',
+  email: params.get('email') ?? undefined,
+  newPassword: 'nouveauMotDePasseTresSecurise',
+});
+```
+
 ---
 
 ## 4. Écouteurs d'état d'authentification (`onAuthStateChange`)

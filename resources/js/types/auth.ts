@@ -67,10 +67,13 @@ export type ZenbaseFunctionLog = {
     error: string | null;
 };
 
+export type ZenbaseFunctionRuntime = 'php' | 'js';
+
 export type ZenbaseFunction = {
     id: string;
     app_id: string;
     name: string;
+    runtime?: ZenbaseFunctionRuntime;
     description: string | null;
     code: string;
     env_variables: Record<string, string> | null;

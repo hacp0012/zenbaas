@@ -498,13 +498,29 @@ test('public sdk documentation page reads markdown files from /docs and each sdk
             ->has('documents', 10)
         );
 
+    $this->get(route('docs', ['doc' => 'docs/web-functions-js.md']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('docs/show')
+            ->where('currentDoc.path', 'docs/web-functions-js.md')
+            ->where('currentDoc.nav_label', 'Web Functions JavaScript (Node.js worker_threads)')
+            ->where('currentDoc.category', 'Plateforme')
+        );
+
+    $this->get(route('docs', ['doc' => 'docs/web-functions-php.md']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('docs/show')
+            ->where('currentDoc.path', 'docs/web-functions-php.md')
+            ->where('currentDoc.nav_label', 'Web Functions PHP (PHP 8.5 Serverless)')
+            ->where('currentDoc.category', 'Plateforme')
+        );
+
     $this->get(route('docs', ['doc' => 'docs/web-functions.md']))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('docs/show')
-            ->where('currentDoc.path', 'docs/web-functions.md')
-            ->where('currentDoc.nav_label', 'Web Functions (PHP Serverless)')
-            ->where('currentDoc.category', 'Plateforme')
+            ->where('currentDoc.path', 'docs/web-functions-js.md')
         );
 
     $this->get(route('docs', ['doc' => 'sdks/js-ts/README.md']))

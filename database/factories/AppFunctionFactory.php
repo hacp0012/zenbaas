@@ -24,6 +24,7 @@ class AppFunctionFactory extends Factory
         return [
             'app_id' => App::factory(),
             'name' => Str::slug(fake()->unique()->words(2, true)),
+            'runtime' => AppFunction::RUNTIME_PHP,
             'description' => fake()->sentence(),
             'code' => <<<'PHP'
 return function($event, $context) {
@@ -42,5 +43,28 @@ PHP,
             'logs' => [],
             'is_active' => true,
         ];
+    }
+
+    /**
+     * Configure the factory to create a JavaScript (Node.js worker_threads) Web Function.
+     */
+    public function javascript(): static
+    {
+        return $this->state(fn (): array => [
+            'runtime' => AppFunction::RUNTIME_JS,
+            'code' => <<<'JS'
+export default async function (event, context) {
+    const name = event.payload?.name ?? 'Utilisateur';
+
+    return {
+        status: 200,
+        data: {
+            success: true,
+            greeting: `Bonjour, ${name} !`,
+        },
+    };
+}
+JS,
+        ]);
     }
 }

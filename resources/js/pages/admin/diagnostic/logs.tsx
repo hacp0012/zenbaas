@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     ChevronDown,
     Cpu,
@@ -7,13 +7,20 @@ import {
     ScrollText,
     Search,
     ShieldAlert,
+    SlidersHorizontal,
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
+import type { FormEvent } from 'react';
 import {
     clearLogs,
     downloadLogs,
 } from '@/actions/App/Http/Controllers/Admin/AdminDiagnosticController';
+import {
+    AdminLoggingControls,
+    countActiveLogCategories,
+    type GranularLoggingSettings,
+} from '@/components/admin-logging-controls';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -90,6 +97,7 @@ export default function AdminDiagnosticLogs({
     levelCounts,
     logFileInfo,
     functionLogs,
+    loggingSettings,
     filters,
 }: {
     systemLogs: SystemLogEntry[];
@@ -108,16 +116,39 @@ export default function AdminDiagnosticLogs({
         updated_at: string | null;
     };
     functionLogs: FunctionLogEntry[];
+    loggingSettings: GranularLoggingSettings;
     filters: LogFilters;
 }) {
-    const [activeTab, setActiveTab] = useState<'system' | 'functions'>(
-        'system',
-    );
+    const [activeTab, setActiveTab] = useState<
+        'system' | 'functions' | 'controls'
+    >('system');
     const [searchInput, setSearchInput] = useState(filters.search);
     const [activeLevel, setActiveLevel] = useState(filters.level);
     const [activeLimit, setActiveLimit] = useState(filters.limit);
     const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
     const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
+    const loggingForm = useForm<GranularLoggingSettings>({
+        log_api_requests: loggingSettings.log_api_requests,
+        log_auth_events: loggingSettings.log_auth_events,
+        log_storage_events: loggingSettings.log_storage_events,
+        log_function_executions: loggingSettings.log_function_executions,
+        log_mcp_requests: loggingSettings.log_mcp_requests,
+        log_level_info: loggingSettings.log_level_info,
+        log_level_warning: loggingSettings.log_level_warning,
+        log_level_error: loggingSettings.log_level_error,
+        log_system_enabled: loggingSettings.log_system_enabled,
+        log_system_level: loggingSettings.log_system_level,
+    });
+
+    const activeSourcesCount = countActiveLogCategories(loggingForm.data);
+
+    function handleSaveLogging(e: FormEvent) {
+        e.preventDefault();
+        loggingForm.put('/admin/settings/logging', {
+            preserveScroll: true,
+        });
+    }
 
     function applyFilters(overrides: Partial<LogFilters>) {
         router.get(
@@ -283,9 +314,65 @@ export default function AdminDiagnosticLogs({
                         <Cpu className="mr-1.5 size-3.5" />
                         Exécutions Web Functions ({functionLogs.length})
                     </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                            activeTab === 'controls' ? 'default' : 'secondary'
+                        }
+                        onClick={() => setActiveTab('controls')}
+                    >
+                        <SlidersHorizontal className="mr-1.5 size-3.5" />
+                        Contrôle &amp; Perf. ({activeSourcesCount}/6)
+                    </Button>
                 </div>
 
-                {activeTab === 'system' ? (
+                {activeTab === 'controls' ? (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-base">
+                                Contrôle granulaire des logs &amp; Performances
+                            </CardTitle>
+                            <CardDescription>
+                                Activez ou désactivez individuellement chaque
+                                catégorie de log (requêtes, erreurs, activité,
+                                système) pour limiter les écritures disque/SQL
+                                et accélérer la plateforme.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <form
+                                onSubmit={handleSaveLogging}
+                                className="space-y-5"
+                            >
+                                <AdminLoggingControls
+                                    values={loggingForm.data}
+                                    onChange={(key, value) =>
+                                        loggingForm.setData((prev) => ({
+                                            ...prev,
+                                            [key]: value,
+                                        }))
+                                    }
+                                    onApplyPreset={(preset) =>
+                                        loggingForm.setData(preset)
+                                    }
+                                    idPrefix="diag-log"
+                                />
+
+                                <div className="flex justify-end pt-2">
+                                    <Button
+                                        type="submit"
+                                        disabled={loggingForm.processing}
+                                    >
+                                        {loggingForm.processing
+                                            ? 'Enregistrement...'
+                                            : 'Enregistrer les préférences de logs'}
+                                    </Button>
+                                </div>
+                            </form>
+                        </CardContent>
+                    </Card>
+                ) : activeTab === 'system' ? (
                     <Card>
                         <CardHeader className="space-y-4">
                             <div>

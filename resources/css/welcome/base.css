@@ -171,6 +171,8 @@ body {
     font-size: 12px;
     line-height: 18px;
     font-weight: 500;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .zb-tabular {

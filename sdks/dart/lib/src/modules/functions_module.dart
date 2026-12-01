@@ -2,14 +2,14 @@ import '../core/http_client.dart';
 import '../core/zenbase_response.dart';
 import '../models/function_models.dart';
 
-/// Module for discovering and invoking serverless PHP Web Functions on Zenbase.
+/// Module for discovering and invoking serverless Web Functions (JavaScript & PHP) on Zenbase.
 class FunctionsModule {
   final ZenbaseHttpClient _http;
 
   /// Creates a [FunctionsModule].
   const FunctionsModule(this._http);
 
-  /// Lists all active PHP Web Functions available on the current application.
+  /// Lists all active Web Functions (JS & PHP) available on the current application.
   Future<ZenbaseResponse<List<ZenbaseFunctionSummary>>> list() {
     return _http.request<List<ZenbaseFunctionSummary>>(
       'GET',
@@ -30,7 +30,7 @@ class FunctionsModule {
     );
   }
 
-  /// Invokes a deployed serverless PHP Web Function named [functionName].
+  /// Invokes a deployed serverless Web Function (JavaScript or PHP) named [functionName].
   ///
   /// Pass an optional [payload], custom [headers], and an optional typed
   /// [parser] to transform the decoded JSON response. Execution duration in

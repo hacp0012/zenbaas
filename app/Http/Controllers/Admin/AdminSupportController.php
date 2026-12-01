@@ -9,6 +9,7 @@ use App\Models\PlatformSetting;
 use App\Models\SupportMessage;
 use App\Models\SupportMessageReply;
 use App\Models\User;
+use App\Services\DashboardRealtimeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,10 @@ use Throwable;
 
 class AdminSupportController extends Controller
 {
+    public function __construct(
+        public DashboardRealtimeService $dashboardRealtime,
+    ) {}
+
     /**
      * Display the administrator internal messaging inbox and support configuration.
      */
@@ -174,6 +179,8 @@ class AdminSupportController extends Controller
             'client_read_at' => null,
         ])->save();
 
+        $this->dashboardRealtime->notifySupportUpdated($supportMessage->user_id, $supportMessage->id, 'admin_reply');
+
         if ($request->boolean('notify_by_email', false)) {
             $supportMessage->loadMissing('user');
             $recipient = $supportMessage->user;
@@ -217,6 +224,8 @@ class AdminSupportController extends Controller
             'admin_read_at' => $supportMessage->admin_read_at ?? now(),
         ])->save();
 
+        $this->dashboardRealtime->notifySupportUpdated($supportMessage->user_id, $supportMessage->id, 'status_updated');
+
         return back()->with('success', 'Statut du message mis à jour.');
     }
 
@@ -230,6 +239,8 @@ class AdminSupportController extends Controller
         $supportMessage->forceFill([
             'admin_read_at' => $isNowRead ? now() : null,
         ])->save();
+
+        $this->dashboardRealtime->notifySupportUpdated($supportMessage->user_id, $supportMessage->id, 'read_toggled');
 
         return back()->with('success', $isNowRead ? 'Message marqué comme lu.' : 'Message marqué comme non lu.');
     }
@@ -262,7 +273,12 @@ class AdminSupportController extends Controller
      */
     public function destroy(SupportMessage $supportMessage): RedirectResponse
     {
+        $clientUserId = $supportMessage->user_id;
+        $messageId = $supportMessage->id;
+
         $supportMessage->delete();
+
+        $this->dashboardRealtime->notifySupportUpdated($clientUserId, $messageId, 'deleted');
 
         return redirect()
             ->route('admin.support.index')

@@ -141,6 +141,65 @@ class AuthContext
     {
         return null;
     }
+
+    /**
+     * Envoie l'e-mail Zenbase standard de réinitialisation de mot de passe (code 6 chiffres + lien optionnel validé CORS).
+     * Retourne une réponse neutre anti-énumération même si l'e-mail est inconnu ou bloqué.
+     *
+     * @param  string|array{redirect_url?: string|null, redirectUrl?: string|null}|null  $optionsOrRedirectUrl
+     * @return array{sent: bool, expires_in_minutes: int}
+     */
+    public function forgotPassword(string $email, string|array|null $optionsOrRedirectUrl = null): array
+    {
+        return ['sent' => true, 'expires_in_minutes' => 15];
+    }
+
+    /**
+     * Génère un code à 6 chiffres et un jeton 64 caractères SANS envoyer l'e-mail par défaut,
+     * idéal pour expédier un e-mail sur-mesure via `$context->mail` ou un SMS/WhatsApp via `$context->http`.
+     *
+     * @param  string|array{redirect_url?: string|null, redirectUrl?: string|null}|null  $optionsOrRedirectUrl
+     * @return array{generated: bool, email: string, code: string|null, token: string|null, reset_url: string|null, expires_at: string|null, expires_in_minutes: int}
+     */
+    public function generatePasswordReset(string $email, string|array|null $optionsOrRedirectUrl = null): array
+    {
+        return [
+            'generated' => false,
+            'email' => $email,
+            'code' => null,
+            'token' => null,
+            'reset_url' => null,
+            'expires_at' => null,
+            'expires_in_minutes' => 15,
+        ];
+    }
+
+    /**
+     * Pré-valide un code à 6 chiffres ou un jeton de réinitialisation sans le consommer.
+     *
+     * @param  array{email?: string|null, code?: string|null, token?: string|null}  $params
+     * @return array{valid: bool, email: string, expires_at: string|null}
+     */
+    public function verifyPasswordReset(array $params): array
+    {
+        return ['valid' => true, 'email' => '', 'expires_at' => null];
+    }
+
+    /**
+     * Consomme un code ou jeton valide, met à jour le mot de passe, révoque les anciennes sessions
+     * et retourne un nouveau jeton si `sign_in` (ou `signIn`) vaut `true` (défaut).
+     *
+     * @param  array{email?: string|null, code?: string|null, token?: string|null, new_password?: string, newPassword?: string, sign_in?: bool, signIn?: bool}  $params
+     * @return array{reset: bool, user: array{id: string, email: string, auth_method: string, created_at: string|null}, token: string|null}
+     */
+    public function resetPassword(array $params): array
+    {
+        return [
+            'reset' => true,
+            'user' => ['id' => '', 'email' => '', 'auth_method' => 'email', 'created_at' => null],
+            'token' => null,
+        ];
+    }
 }
 
 class MailManager

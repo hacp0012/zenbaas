@@ -61,6 +61,16 @@ class AdminSettingsController extends Controller
             'default_push_allow_secret_key_send' => ['sometimes', 'boolean'],
             'default_push_vapid_subject' => ['sometimes', 'string', 'max:160'],
             'support_email' => ['sometimes', 'nullable', 'string', 'email', 'max:255'],
+            'log_api_requests' => ['sometimes', 'boolean'],
+            'log_auth_events' => ['sometimes', 'boolean'],
+            'log_storage_events' => ['sometimes', 'boolean'],
+            'log_function_executions' => ['sometimes', 'boolean'],
+            'log_mcp_requests' => ['sometimes', 'boolean'],
+            'log_level_info' => ['sometimes', 'boolean'],
+            'log_level_warning' => ['sometimes', 'boolean'],
+            'log_level_error' => ['sometimes', 'boolean'],
+            'log_system_enabled' => ['sometimes', 'boolean'],
+            'log_system_level' => ['sometimes', 'string', 'in:debug,info,warning,error'],
         ]);
 
         $current = PlatformSetting::allSettings();
@@ -119,9 +129,73 @@ class AdminSettingsController extends Controller
                 : $current['default_push_allow_secret_key_send'],
             'default_push_vapid_subject' => $vapidSubject,
             'support_email' => $supportEmail,
+            'log_api_requests' => array_key_exists('log_api_requests', $validated)
+                ? (bool) $validated['log_api_requests']
+                : $current['log_api_requests'],
+            'log_auth_events' => array_key_exists('log_auth_events', $validated)
+                ? (bool) $validated['log_auth_events']
+                : $current['log_auth_events'],
+            'log_storage_events' => array_key_exists('log_storage_events', $validated)
+                ? (bool) $validated['log_storage_events']
+                : $current['log_storage_events'],
+            'log_function_executions' => array_key_exists('log_function_executions', $validated)
+                ? (bool) $validated['log_function_executions']
+                : $current['log_function_executions'],
+            'log_mcp_requests' => array_key_exists('log_mcp_requests', $validated)
+                ? (bool) $validated['log_mcp_requests']
+                : $current['log_mcp_requests'],
+            'log_level_info' => array_key_exists('log_level_info', $validated)
+                ? (bool) $validated['log_level_info']
+                : $current['log_level_info'],
+            'log_level_warning' => array_key_exists('log_level_warning', $validated)
+                ? (bool) $validated['log_level_warning']
+                : $current['log_level_warning'],
+            'log_level_error' => array_key_exists('log_level_error', $validated)
+                ? (bool) $validated['log_level_error']
+                : $current['log_level_error'],
+            'log_system_enabled' => array_key_exists('log_system_enabled', $validated)
+                ? (bool) $validated['log_system_enabled']
+                : $current['log_system_enabled'],
+            'log_system_level' => array_key_exists('log_system_level', $validated)
+                ? (string) $validated['log_system_level']
+                : $current['log_system_level'],
         ]);
 
         return back()->with('success', 'Configurations globales par défaut enregistrées avec succès.');
+    }
+
+    /**
+     * Save only the granular platform logging & performance controls (from Diagnostic Logs or Settings).
+     */
+    public function updateLogging(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'log_api_requests' => ['required', 'boolean'],
+            'log_auth_events' => ['required', 'boolean'],
+            'log_storage_events' => ['required', 'boolean'],
+            'log_function_executions' => ['required', 'boolean'],
+            'log_mcp_requests' => ['required', 'boolean'],
+            'log_level_info' => ['required', 'boolean'],
+            'log_level_warning' => ['required', 'boolean'],
+            'log_level_error' => ['required', 'boolean'],
+            'log_system_enabled' => ['required', 'boolean'],
+            'log_system_level' => ['required', 'string', 'in:debug,info,warning,error'],
+        ]);
+
+        PlatformSetting::saveSettings([
+            'log_api_requests' => (bool) $validated['log_api_requests'],
+            'log_auth_events' => (bool) $validated['log_auth_events'],
+            'log_storage_events' => (bool) $validated['log_storage_events'],
+            'log_function_executions' => (bool) $validated['log_function_executions'],
+            'log_mcp_requests' => (bool) $validated['log_mcp_requests'],
+            'log_level_info' => (bool) $validated['log_level_info'],
+            'log_level_warning' => (bool) $validated['log_level_warning'],
+            'log_level_error' => (bool) $validated['log_level_error'],
+            'log_system_enabled' => (bool) $validated['log_system_enabled'],
+            'log_system_level' => (string) $validated['log_system_level'],
+        ]);
+
+        return back()->with('success', 'Préférences de journalisation mises à jour avec succès.');
     }
 
     /**

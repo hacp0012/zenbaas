@@ -118,6 +118,47 @@ class RealtimePublisherService
     }
 
     /**
+     * Publish an internal broadcast event into an isolated platform/dashboard namespace
+     * without requiring public Realtime to be enabled on a tenant app.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function publishScopedBroadcast(
+        string $scopeId,
+        string $channel,
+        string $event,
+        array $payload = [],
+        bool $useDefer = true,
+    ): bool {
+        if (! $this->isServerConfigured()) {
+            return false;
+        }
+
+        $cleanScope = trim($scopeId);
+        if ($cleanScope === '') {
+            return false;
+        }
+
+        $cleanChannel = $this->normalizeBroadcastChannel($channel);
+        $cleanEvent = $this->normalizeEventName($event);
+
+        $body = [
+            'kind' => 'broadcast',
+            'app_id' => $cleanScope,
+            'channel' => $cleanChannel,
+            'event' => $cleanEvent,
+            'payload' => $payload,
+            'sender' => [
+                'connection_id' => 'zenbase-platform',
+                'user_id' => null,
+            ],
+            'timestamp' => now()->toIso8601String(),
+        ];
+
+        return $this->dispatchPublish($body, useDefer: $useDefer);
+    }
+
+    /**
      * Query the Node.js Realtime server for live per-application connection and channel metrics.
      *
      * @return array{

@@ -59,7 +59,8 @@ ALWAYS summarize the exact target (collection, record ID, user email/ID, file pa
 - `zenbase://app/overview` — consolidated snapshot of the app (including Realtime & Push status)
 - `zenbase://app/security` — consolidated security posture (CORS, schemas, MCP, Realtime, Push)
 - `zenbase://collections/{collection}/schema` — single collection schema
-- `zenbase://docs/function-stubs` — authoritative PHP stubs before writing Web Functions
+- `zenbase://docs/function-js-stubs` — authoritative JavaScript/TypeScript definitions (`zenbase-functions.d.ts`) — **JavaScript (`runtime: "js"`) is the default language for all new Web Functions**
+- `zenbase://docs/function-stubs` — authoritative PHP stubs (`zenbase-stubs.php`) when explicitly working with PHP Web Functions (`runtime: "php"`)
 - `zenbase://docs/sdk-js` & `zenbase://docs/sdk-reference` — `@hacp0012/zenbase-sdk` reference
 - `zenbase://docs/push` — complete sovereign Zenbase Push documentation
 - `zenbase://docs/database-rules` — complete Database Security Rules (RLS) syntax, presets & SQLite JSON1 pushdown reference

@@ -4,15 +4,20 @@ namespace App\Providers;
 
 use App\Mcp\Support\McpAppContext;
 use App\Models\App;
+use App\Models\PlatformSetting;
 use App\Modules\Database\Engines\NoSqlDatabaseEngine;
 use App\Modules\Database\Services\DatabaseTransferService;
+use App\Modules\Functions\Services\FunctionContextRpcDispatcher;
 use App\Modules\Functions\Services\FunctionRunnerService;
+use App\Modules\Functions\Services\JsFunctionRuntime;
+use App\Modules\Functions\Services\PhpFunctionRuntime;
 use App\Modules\Push\Services\PushService;
 use App\Modules\Push\Services\VapidKeyGenerator;
 use App\Modules\Realtime\Services\RealtimePublisherService;
 use App\Modules\Realtime\Services\RealtimeTokenService;
 use App\Modules\Storage\Services\StorageManagerService;
 use App\Services\AppLogService;
+use App\Services\DashboardRealtimeService;
 use App\Services\TenantManagerService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
@@ -37,6 +42,10 @@ class ZenbaseServiceProvider extends ServiceProvider
         $this->app->singleton(DatabaseTransferService::class);
         $this->app->singleton(StorageManagerService::class);
         $this->app->singleton(AppLogService::class);
+        $this->app->singleton(DashboardRealtimeService::class);
+        $this->app->singleton(FunctionContextRpcDispatcher::class);
+        $this->app->singleton(PhpFunctionRuntime::class);
+        $this->app->singleton(JsFunctionRuntime::class);
         $this->app->singleton(FunctionRunnerService::class);
         $this->app->scoped(McpAppContext::class);
     }
@@ -48,6 +57,8 @@ class ZenbaseServiceProvider extends ServiceProvider
     {
         // Let DynamicCors manage CORS dynamically per application on SDK routes
         Config::set('cors.paths', []);
+
+        $this->applySystemLoggingSettings();
 
         RateLimiter::for('zenbase-api', fn (Request $request): Limit => $this->buildAppRateLimit(
             request: $request,
@@ -104,6 +115,25 @@ class ZenbaseServiceProvider extends ServiceProvider
             forceIpScope: false,
             scopeLabel: 'Push Notifications',
         ));
+    }
+
+    /**
+     * Apply admin-configured Laravel system logging settings (`storage/logs/laravel.log`).
+     */
+    private function applySystemLoggingSettings(): void
+    {
+        $logging = PlatformSetting::loggingSettings();
+
+        if (! $logging['log_system_enabled']) {
+            Config::set('logging.default', 'null');
+
+            return;
+        }
+
+        $level = $logging['log_system_level'];
+        Config::set('logging.channels.single.level', $level);
+        Config::set('logging.channels.daily.level', $level);
+        Config::set('logging.channels.monthly.level', $level);
     }
 
     /**

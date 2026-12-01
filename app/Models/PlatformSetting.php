@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
@@ -14,6 +15,8 @@ use Throwable;
 #[Fillable(['key', 'value'])]
 class PlatformSetting extends Model
 {
+    public const CACHE_KEY = 'zenbase:platform_settings';
+
     public $incrementing = false;
 
     protected $primaryKey = 'key';
@@ -51,7 +54,17 @@ class PlatformSetting extends Model
      *     default_push_allow_secret_key_send: bool,
      *     default_push_vapid_subject: string,
      *     global_max_storage_mb: int|null,
-     *     support_email: string|null
+     *     support_email: string|null,
+     *     log_api_requests: bool,
+     *     log_auth_events: bool,
+     *     log_storage_events: bool,
+     *     log_function_executions: bool,
+     *     log_mcp_requests: bool,
+     *     log_level_info: bool,
+     *     log_level_warning: bool,
+     *     log_level_error: bool,
+     *     log_system_enabled: bool,
+     *     log_system_level: 'debug'|'info'|'warning'|'error'
      * }
      */
     public static function defaults(): array
@@ -85,6 +98,16 @@ class PlatformSetting extends Model
             'default_push_vapid_subject' => 'mailto:push@zenbase.local',
             'global_max_storage_mb' => null,
             'support_email' => null,
+            'log_api_requests' => true,
+            'log_auth_events' => true,
+            'log_storage_events' => true,
+            'log_function_executions' => true,
+            'log_mcp_requests' => true,
+            'log_level_info' => true,
+            'log_level_warning' => true,
+            'log_level_error' => true,
+            'log_system_enabled' => true,
+            'log_system_level' => 'debug',
         ];
     }
 
@@ -119,7 +142,17 @@ class PlatformSetting extends Model
      *     default_push_allow_secret_key_send: bool,
      *     default_push_vapid_subject: string,
      *     global_max_storage_mb: int|null,
-     *     support_email: string|null
+     *     support_email: string|null,
+     *     log_api_requests: bool,
+     *     log_auth_events: bool,
+     *     log_storage_events: bool,
+     *     log_function_executions: bool,
+     *     log_mcp_requests: bool,
+     *     log_level_info: bool,
+     *     log_level_warning: bool,
+     *     log_level_error: bool,
+     *     log_system_enabled: bool,
+     *     log_system_level: 'debug'|'info'|'warning'|'error'
      * }
      */
     public static function allSettings(): array
@@ -127,6 +160,12 @@ class PlatformSetting extends Model
         $defaults = self::defaults();
 
         try {
+            $cached = Cache::get(self::CACHE_KEY);
+            if (is_array($cached) && array_key_exists('log_system_level', $cached)) {
+                /** @var array{default_user_expiration_days: int|null, default_user_max_storage_mb: int|null, default_user_max_apps: int, default_user_max_connections_per_app: int, default_rate_limit_enabled: bool, default_rate_limit_key_by: 'app'|'ip', default_api_rate_limit: int, default_auth_rate_limit: int, default_functions_rate_limit: int, default_storage_rate_limit: int, default_mcp_rate_limit: int, default_function_mail_per_minute: int, default_function_mail_per_invocation: int, default_function_mail_max_recipients: int, default_function_http_per_invocation: int, default_function_http_timeout_seconds: int, default_realtime_enabled: bool, default_realtime_max_connections: int, default_realtime_max_payload_kb: int, default_realtime_require_auth: bool, default_push_enabled: bool, default_push_max_devices: int, default_push_default_ttl_seconds: int, default_push_require_auth_to_register: bool, default_push_allow_secret_key_send: bool, default_push_vapid_subject: string, global_max_storage_mb: int|null, support_email: string|null, log_api_requests: bool, log_auth_events: bool, log_storage_events: bool, log_function_executions: bool, log_mcp_requests: bool, log_level_info: bool, log_level_warning: bool, log_level_error: bool, log_system_enabled: bool, log_system_level: 'debug'|'info'|'warning'|'error'} $cached */
+                return $cached;
+            }
+
             if (! Schema::hasTable('platform_settings')) {
                 return $defaults;
             }
@@ -148,7 +187,12 @@ class PlatformSetting extends Model
                 ? trim($rawVapidSubject)
                 : $defaults['default_push_vapid_subject'];
 
-            return [
+            $rawSystemLevel = $stored['log_system_level'] ?? $defaults['log_system_level'];
+            $systemLevel = in_array($rawSystemLevel, ['debug', 'info', 'warning', 'error'], true)
+                ? $rawSystemLevel
+                : $defaults['log_system_level'];
+
+            $resolved = [
                 'default_user_expiration_days' => array_key_exists('default_user_expiration_days', $stored)
                     ? ($stored['default_user_expiration_days'] !== null ? max(1, (int) $stored['default_user_expiration_days']) : null)
                     : $defaults['default_user_expiration_days'],
@@ -195,10 +239,76 @@ class PlatformSetting extends Model
                     ? ($stored['global_max_storage_mb'] !== null ? max(10, (int) $stored['global_max_storage_mb']) : null)
                     : $defaults['global_max_storage_mb'],
                 'support_email' => $supportEmail,
+                'log_api_requests' => array_key_exists('log_api_requests', $stored)
+                    ? (bool) $stored['log_api_requests']
+                    : $defaults['log_api_requests'],
+                'log_auth_events' => array_key_exists('log_auth_events', $stored)
+                    ? (bool) $stored['log_auth_events']
+                    : $defaults['log_auth_events'],
+                'log_storage_events' => array_key_exists('log_storage_events', $stored)
+                    ? (bool) $stored['log_storage_events']
+                    : $defaults['log_storage_events'],
+                'log_function_executions' => array_key_exists('log_function_executions', $stored)
+                    ? (bool) $stored['log_function_executions']
+                    : $defaults['log_function_executions'],
+                'log_mcp_requests' => array_key_exists('log_mcp_requests', $stored)
+                    ? (bool) $stored['log_mcp_requests']
+                    : $defaults['log_mcp_requests'],
+                'log_level_info' => array_key_exists('log_level_info', $stored)
+                    ? (bool) $stored['log_level_info']
+                    : $defaults['log_level_info'],
+                'log_level_warning' => array_key_exists('log_level_warning', $stored)
+                    ? (bool) $stored['log_level_warning']
+                    : $defaults['log_level_warning'],
+                'log_level_error' => array_key_exists('log_level_error', $stored)
+                    ? (bool) $stored['log_level_error']
+                    : $defaults['log_level_error'],
+                'log_system_enabled' => array_key_exists('log_system_enabled', $stored)
+                    ? (bool) $stored['log_system_enabled']
+                    : $defaults['log_system_enabled'],
+                'log_system_level' => $systemLevel,
             ];
+
+            Cache::put(self::CACHE_KEY, $resolved, now()->addMinutes(5));
+
+            return $resolved;
         } catch (Throwable) {
             return $defaults;
         }
+    }
+
+    /**
+     * Return only the granular logging toggles and system log level.
+     *
+     * @return array{
+     *     log_api_requests: bool,
+     *     log_auth_events: bool,
+     *     log_storage_events: bool,
+     *     log_function_executions: bool,
+     *     log_mcp_requests: bool,
+     *     log_level_info: bool,
+     *     log_level_warning: bool,
+     *     log_level_error: bool,
+     *     log_system_enabled: bool,
+     *     log_system_level: 'debug'|'info'|'warning'|'error'
+     * }
+     */
+    public static function loggingSettings(): array
+    {
+        $all = self::allSettings();
+
+        return [
+            'log_api_requests' => $all['log_api_requests'],
+            'log_auth_events' => $all['log_auth_events'],
+            'log_storage_events' => $all['log_storage_events'],
+            'log_function_executions' => $all['log_function_executions'],
+            'log_mcp_requests' => $all['log_mcp_requests'],
+            'log_level_info' => $all['log_level_info'],
+            'log_level_warning' => $all['log_level_warning'],
+            'log_level_error' => $all['log_level_error'],
+            'log_system_enabled' => $all['log_system_enabled'],
+            'log_system_level' => $all['log_system_level'],
+        ];
     }
 
     /**
@@ -207,6 +317,18 @@ class PlatformSetting extends Model
     public static function supportEmail(): ?string
     {
         return self::allSettings()['support_email'];
+    }
+
+    /**
+     * Clear the cached platform settings snapshot.
+     */
+    public static function clearCache(): void
+    {
+        try {
+            Cache::forget(self::CACHE_KEY);
+        } catch (Throwable) {
+            // Ignore cache errors during early boot or CLI teardown
+        }
     }
 
     /**
@@ -241,7 +363,17 @@ class PlatformSetting extends Model
      *     default_push_allow_secret_key_send: bool,
      *     default_push_vapid_subject: string,
      *     global_max_storage_mb: int|null,
-     *     support_email: string|null
+     *     support_email: string|null,
+     *     log_api_requests: bool,
+     *     log_auth_events: bool,
+     *     log_storage_events: bool,
+     *     log_function_executions: bool,
+     *     log_mcp_requests: bool,
+     *     log_level_info: bool,
+     *     log_level_warning: bool,
+     *     log_level_error: bool,
+     *     log_system_enabled: bool,
+     *     log_system_level: 'debug'|'info'|'warning'|'error'
      * }
      */
     public static function saveSettings(array $values): array
@@ -253,6 +385,8 @@ class PlatformSetting extends Model
             ['key' => 'platform_defaults'],
             ['value' => $merged],
         );
+
+        self::clearCache();
 
         return self::allSettings();
     }

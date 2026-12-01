@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
+import { FloatingSidePanel } from '@/components/floating-side-panel';
 import { PrismCodeBlock } from '@/components/prism-code-block';
 import { Button } from '@/components/ui/button';
 import {
@@ -36,6 +37,7 @@ export default function ClientAppIntegrations({
     const [showSecretKey, setShowSecretKey] = useState(false);
     const [copiedText, setCopiedText] = useState<string | null>(null);
     const [confirmRegenerateOpen, setConfirmRegenerateOpen] = useState(false);
+    const [sdkPanelOpen, setSdkPanelOpen] = useState(false);
 
     function copyText(value: string) {
         void navigator.clipboard.writeText(value);
@@ -90,7 +92,15 @@ const { fileUrl } = await zb.storage.upload('avatars/photo.png', file);`;
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => setSdkPanelOpen(true)}
+                        >
+                            <Code2 className="mr-1.5 size-3.5" />
+                            Quickstart SDK
+                        </Button>
                         <Button
                             type="button"
                             size="sm"
@@ -118,144 +128,154 @@ const { fileUrl } = await zb.storage.upload('avatars/photo.png', file);`;
                     </div>
                 </div>
 
-                {/* API Keys & SDK Quickstart cards */}
-                <div className="grid gap-6 lg:grid-cols-2">
-                    <Card>
-                        <CardHeader>
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                                <div>
-                                    <CardTitle className="flex items-center gap-2 text-base">
-                                        <KeyRound className="size-4 text-emerald-600" />
-                                        Clés d&apos;API de l&apos;Application
-                                    </CardTitle>
-                                    <CardDescription className="mt-1">
-                                        Utilisez la clé publique dans votre
-                                        frontend/mobile et la clé secrète
-                                        uniquement côté serveur.
-                                    </CardDescription>
-                                </div>
+                {/* API Keys Card (full-width clean layout) */}
+                <Card>
+                    <CardHeader>
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <CardTitle className="flex items-center gap-2 text-base">
+                                    <KeyRound className="size-4 text-emerald-600" />
+                                    Clés d&apos;API de l&apos;Application
+                                </CardTitle>
+                                <CardDescription className="mt-1">
+                                    Utilisez la clé publique dans votre
+                                    frontend/mobile et la clé secrète uniquement
+                                    côté serveur.
+                                </CardDescription>
+                            </div>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setConfirmRegenerateOpen(true)}
+                            >
+                                <RefreshCw className="mr-1.5 size-3.5" />
+                                Régénérer
+                            </Button>
+                        </div>
+                    </CardHeader>
+                    <CardContent className="grid gap-4 lg:grid-cols-2">
+                        <div className="rounded-xl border p-3.5">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-semibold text-emerald-600 uppercase">
+                                    Clé Publique (Public / Anon Key)
+                                </span>
                                 <Button
                                     type="button"
                                     size="sm"
-                                    variant="outline"
-                                    onClick={() =>
-                                        setConfirmRegenerateOpen(true)
-                                    }
+                                    variant="ghost"
+                                    onClick={() => copyText(app.public_key)}
                                 >
-                                    <RefreshCw className="mr-1.5 size-3.5" />
-                                    Régénérer
+                                    <Copy className="mr-1.5 size-3.5" />
+                                    {copiedText === app.public_key
+                                        ? 'Copié !'
+                                        : 'Copier'}
                                 </Button>
                             </div>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="rounded-xl border p-3.5">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-semibold text-emerald-600 uppercase">
-                                        Clé Publique (Public / Anon Key)
-                                    </span>
+                            <div className="mt-1 rounded bg-muted px-3 py-2 font-mono text-xs break-all">
+                                {app.public_key}
+                            </div>
+                            <p className="mt-1.5 text-xs text-muted-foreground">
+                                Conçue pour le SDK dans le navigateur (React,
+                                Vue) ou mobile (Flutter). Soumise aux règles
+                                CORS de l&apos;application.
+                            </p>
+                        </div>
+
+                        <div className="rounded-xl border border-amber-500/30 p-3.5">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-semibold text-amber-600 uppercase">
+                                    Clé Secrète / Service (Secret / Master Key)
+                                </span>
+                                <div className="flex items-center gap-1">
                                     <Button
                                         type="button"
                                         size="sm"
                                         variant="ghost"
-                                        onClick={() => copyText(app.public_key)}
+                                        onClick={() =>
+                                            setShowSecretKey(!showSecretKey)
+                                        }
                                     >
-                                        <Copy className="mr-1.5 size-3.5" />
-                                        {copiedText === app.public_key
-                                            ? 'Copié !'
-                                            : 'Copier'}
+                                        {showSecretKey ? (
+                                            <EyeOff className="size-3.5" />
+                                        ) : (
+                                            <Eye className="size-3.5" />
+                                        )}
                                     </Button>
-                                </div>
-                                <div className="mt-1 rounded bg-muted px-3 py-2 font-mono text-xs break-all">
-                                    {app.public_key}
-                                </div>
-                                <p className="mt-1.5 text-xs text-muted-foreground">
-                                    Conçue pour le SDK dans le navigateur
-                                    (React, Vue) ou mobile (Flutter). Soumise
-                                    aux règles CORS de l&apos;application.
-                                </p>
-                            </div>
-
-                            <div className="rounded-xl border border-amber-500/30 p-3.5">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-semibold text-amber-600 uppercase">
-                                        Clé Secrète / Service (Secret / Master
-                                        Key)
-                                    </span>
-                                    <div className="flex items-center gap-1">
+                                    {app.secret_key && (
                                         <Button
                                             type="button"
                                             size="sm"
                                             variant="ghost"
                                             onClick={() =>
-                                                setShowSecretKey(!showSecretKey)
+                                                copyText(app.secret_key!)
                                             }
                                         >
-                                            {showSecretKey ? (
-                                                <EyeOff className="size-3.5" />
-                                            ) : (
-                                                <Eye className="size-3.5" />
-                                            )}
+                                            <Copy className="mr-1.5 size-3.5" />
+                                            {copiedText === app.secret_key
+                                                ? 'Copié !'
+                                                : 'Copier'}
                                         </Button>
-                                        {app.secret_key && (
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="ghost"
-                                                onClick={() =>
-                                                    copyText(app.secret_key!)
-                                                }
-                                            >
-                                                <Copy className="mr-1.5 size-3.5" />
-                                                {copiedText === app.secret_key
-                                                    ? 'Copié !'
-                                                    : 'Copier'}
-                                            </Button>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="mt-1 rounded bg-muted px-3 py-2 font-mono text-xs break-all">
-                                    {showSecretKey
-                                        ? app.secret_key
-                                        : 'zb_sec_••••••••••••••••••••••••••••••••••••••••'}
-                                </div>
-                                <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
-                                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                                    <span>
-                                        <strong>Alerte de sécurité :</strong> Ne
-                                        partagez jamais la clé{' '}
-                                        <code className="font-mono">
-                                            zb_sec_...
-                                        </code>{' '}
-                                        dans une application frontend ou mobile.
-                                        Elle contourne les restrictions CORS et
-                                        accorde un accès complet.
-                                    </span>
+                                    )}
                                 </div>
                             </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <Code2 className="size-4 text-blue-600 dark:text-blue-400" />
-                                Intégration Rapide avec le SDK (@hacp0012/zenbase-sdk)
-                            </CardTitle>
-                            <CardDescription>
-                                Initialisez le client TypeScript / JavaScript
-                                avec les identifiants de cette application.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <PrismCodeBlock
-                                code={sdkSnippet}
-                                language="typescript"
-                                title="sdk-quickstart.ts"
-                            />
-                        </CardContent>
-                    </Card>
-                </div>
+                            <div className="mt-1 rounded bg-muted px-3 py-2 font-mono text-xs break-all">
+                                {showSecretKey
+                                    ? app.secret_key
+                                    : 'zb_sec_••••••••••••••••••••••••••••••••••••••••'}
+                            </div>
+                            <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
+                                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                                <span>
+                                    <strong>Alerte de sécurité :</strong> Ne
+                                    partagez jamais la clé{' '}
+                                    <code className="font-mono">
+                                        zb_sec_...
+                                    </code>{' '}
+                                    dans une application frontend ou mobile.
+                                    Elle contourne les restrictions CORS et
+                                    accorde un accès complet.
+                                </span>
+                            </div>
+                        </div>
+                    </CardContent>
+                </Card>
             </div>
+
+            {/* Panneau latéral flottant : Quickstart SDK */}
+            <FloatingSidePanel
+                open={sdkPanelOpen}
+                onOpenChange={setSdkPanelOpen}
+                storageKey="integrations-sdk"
+                defaultWidth={600}
+                icon={<Code2 className="size-4" />}
+                title="Intégration Rapide (@hacp0012/zenbase-sdk)"
+                description="Initialisez le client TypeScript / JavaScript avec les identifiants de cette application."
+                footer={
+                    <>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setSdkPanelOpen(false)}
+                        >
+                            Fermer
+                        </Button>
+                        <Button asChild size="sm">
+                            <Link href="/docs?doc=sdks/js-ts/docs/getting-started.md">
+                                <BookOpen className="mr-1.5 size-3.5" />
+                                Documentation complète
+                            </Link>
+                        </Button>
+                    </>
+                }
+            >
+                <PrismCodeBlock
+                    code={sdkSnippet}
+                    language="typescript"
+                    title="sdk-quickstart.ts"
+                />
+            </FloatingSidePanel>
 
             <ConfirmActionDialog
                 open={confirmRegenerateOpen}

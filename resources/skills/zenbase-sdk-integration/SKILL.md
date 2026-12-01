@@ -74,7 +74,8 @@ Every async SDK method returns `{ data, error, meta? }` instead of throwing on A
 - Binary fields in documents: use `ZenbaseBlob` (`zb.blob.fromBlob()`, `fromUint8Array()`, `fromBase64()`, `toDataUrl()`, `isBlob()`) for small embedded payloads; prefer `zb.storage` for user files and media.
 
 ### Authentication (`zb.auth`)
-- Methods: `signUp(email, password)`, `signInWithPassword(email, password)` (alias `signIn`), `sendOtp(email)` -> `verifyOtp(email, code)`, `getUser()`, `updatePassword(current, next)`, `signOut()`.
+- Methods: `signUp(email, password)`, `signInWithPassword(email, password)` (alias `signIn`), `sendOtp(email)` -> `verifyOtp(email, code)`, `forgotPassword(email, { redirectUrl? })` -> `verifyPasswordReset({ email?, code?, token? })` -> `resetPassword({ email?, code?, token?, newPassword, signIn? })`, `getUser()`, `updatePassword(current, next)` (no `current` needed within 10 min after `verifyOtp`), `signOut()`.
+- Need a custom-branded password reset email or SMS/WhatsApp delivery? Orchestrate it in a Web Function using `context.auth.generatePasswordReset(email, { redirectUrl? })` + `context.mail` / `context.http` (alongside `forgotPassword`, `verifyPasswordReset`, `resetPassword`).
 - After sign-in/sign-up/OTP verification, the SDK automatically attaches the tenant user token (`zb_token_...`) to subsequent requests (including `zb.functions.invoke()`).
 - Subscribe to session transitions with `zb.auth.onAuthStateChange((event, session) => ...)` and call the returned unsubscribe function on component unmount.
 
@@ -84,7 +85,7 @@ Every async SDK method returns `{ data, error, meta? }` instead of throwing on A
 
 ### Web Functions (`zb.functions`)
 - Invoke with typed response: `const { data, error, meta } = await zb.functions.invoke<MyResponse>('slug', payload, { headers })`.
-- Never pass secrets in the client payload; read secrets server-side inside the Web Function via `$context->env`.
+- Never pass secrets in the client payload; read secrets server-side inside the Web Function via `context.env` (JS) or `$context->env` (PHP).
 
 ### Realtime & Sovereign Push (`zb.realtime` & `zb.push`)
 - Subscribe to live NoSQL mutations with `zb.collection<T>('name').subscribe(cb)`, Presence rooms via `zb.realtime.channel('presence:<room>')`, and Broadcast rooms via `zb.realtime.channel('broadcast:<room>')` (always call `unsubscribe()` on unmount).

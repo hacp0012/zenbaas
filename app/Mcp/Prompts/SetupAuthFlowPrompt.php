@@ -44,11 +44,12 @@ Génère un **flux complet d'authentification utilisateur** avec `@hacp0012/zenb
 - **Origines CORS autorisées** : {$corsList}
 
 ### Consignes d'implémentation
-1. Consulte `zenbase://docs/sdk-reference` pour les signatures exactes de `zb.auth` (`signUp`, `signInWithPassword`, `sendOtp`, `verifyOtp`, `getUser`, `updatePassword`, `signOut`, `onAuthStateChange`).
+1. Consulte `zenbase://docs/sdk-reference` pour les signatures exactes de `zb.auth` (`signUp`, `signInWithPassword`, `sendOtp`, `verifyOtp`, `forgotPassword`, `verifyPasswordReset`, `resetPassword`, `getUser`, `updatePassword`, `signOut`, `onAuthStateChange`).
 2. Initialise le client SDK côté client avec la **clé publique (`zb_pub_...`)** via variable d'environnement — n'utilise **jamais** la clé secrète `zb_sec_...` dans le navigateur.
 3. Gère la persistance et la restauration propre de la session (`getUser()`, `setToken()`, `clearSession()`), ainsi que le désabonnement de `onAuthStateChange` au démontage du composant.
-4. Traite explicitement les cas d'erreur `{ data, error }` (identifiants invalides, code OTP expiré après 10 min, utilisateur bloqué).
-5. Propose un hook/provider d'authentification et un composant de protection de routes privées.
+4. Inclus le parcours **Mot de passe oublié** (`forgotPassword` → `verifyPasswordReset` → `resetPassword`, par code 6 chiffres ou lien `redirectUrl` autorisé en CORS) lorsque la méthode inclut `password`. Note : si un e-mail sur-mesure ou un canal SMS/WhatsApp est requis, une Web Function peut appeler `context.auth.generatePasswordReset(...)` puis `context.mail` ou `context.http`.
+5. Traite explicitement les cas d'erreur `{ data, error }` (identifiants invalides, code OTP/reset expiré, limite de tentatives atteinte, utilisateur bloqué).
+6. Propose un hook/provider d'authentification et un composant de protection de routes privées.
 MARKDOWN);
     }
 

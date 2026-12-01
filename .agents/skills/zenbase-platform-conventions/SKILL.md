@@ -38,7 +38,8 @@ Zenbase separates platform metadata from per-app tenant data:
   - NEVER return `secret_key`, `.env` values (only key names), `password_hash`, `otp_code`, or `access_token` in MCP responses.
   - Use `Response::text(json_encode(..., JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))` (avoid `@internal` `Response::json()` for PHPStan Level 7).
 - **Web Functions Sandbox (`app/Modules/Functions/Services/FunctionRunnerService.php`)**:
-  - Any code save, import, or execution MUST pass `FunctionRunnerService::validateCode()` before execution.
+  - Multi-runtime architecture (`FunctionRuntimeInterface` -> `JsFunctionRuntime` on Node.js `realtime/` via `node:worker_threads` Suspend/Resume HMAC-signed RPC, and `PhpFunctionRuntime`).
+  - Any code save, import, or execution MUST pass `FunctionRunnerService::validateCode($code, $runtime)` before execution.
 
 ## 3. Module & Frontend Layout
 

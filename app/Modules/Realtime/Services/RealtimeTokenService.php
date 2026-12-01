@@ -176,6 +176,72 @@ class RealtimeTokenService
     }
 
     /**
+     * Issue a signed HMAC-SHA256 ticket scoped to an internal platform/dashboard namespace
+     * (e.g. `__zenbase_admin__`, `__zenbase_user_{id}__`, or `__zenbase_app_dash_{appId}__`).
+     *
+     * @param  array{id: string, email: string, name: string|null}|null  $userPayload
+     * @return array{
+     *     token: string,
+     *     ws_url: string,
+     *     sse_url: string,
+     *     expires_at: string,
+     *     ttl_seconds: int
+     * }
+     */
+    public function issueScopedToken(
+        string $scopeId,
+        int $ttlSeconds = 300,
+        ?array $userPayload = null,
+    ): array {
+        $secret = trim((string) config('zenbase.realtime.secret', ''));
+
+        if ($secret === '') {
+            throw new RuntimeException('ZENBASE_REALTIME_SECRET n\'est pas configuré.');
+        }
+
+        $cleanScope = trim($scopeId);
+
+        if ($cleanScope === '') {
+            throw new InvalidArgumentException('Identifiant de scope Realtime invalide.');
+        }
+
+        $ttl = max(30, min(3600, $ttlSeconds));
+        $issuedAt = now();
+        $expiresAt = $issuedAt->copy()->addSeconds($ttl);
+
+        $claims = [
+            'iss' => 'zenbase',
+            'iat' => $issuedAt->timestamp,
+            'exp' => $expiresAt->timestamp,
+            'app_id' => $cleanScope,
+            'role' => 'secret',
+            'user' => $userPayload,
+            'perms' => [
+                'db' => false,
+                'presence' => false,
+                'broadcast' => true,
+                'push' => false,
+                'push_device_token' => null,
+                'allowed_collections' => [],
+                'denied_collections' => [],
+            ],
+            'limits' => [
+                'max_connections' => 50,
+                'max_payload_bytes' => 16384,
+            ],
+            'origins' => [],
+        ];
+
+        return [
+            'token' => $this->encodeJwt($claims, $secret),
+            'ws_url' => $this->publicWebSocketUrl(),
+            'sse_url' => $this->publicSseUrl(),
+            'expires_at' => $expiresAt->toIso8601String(),
+            'ttl_seconds' => $ttl,
+        ];
+    }
+
+    /**
      * Verify and decode a compact HMAC-SHA256 Realtime ticket.
      *
      * @return array<string, mixed>
