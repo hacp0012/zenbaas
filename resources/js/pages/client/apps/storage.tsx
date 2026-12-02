@@ -22,6 +22,8 @@ import {
     List,
     Music,
     Search,
+    SlidersHorizontal,
+    Sparkles,
     Square,
     Trash2,
     Upload,
@@ -77,6 +79,30 @@ type StorageFilters = {
     sort: string;
     direction: 'asc' | 'desc';
     per_page: number;
+};
+
+type StorageImageOptimization = {
+    capabilities: {
+        enabled: boolean;
+        available: boolean;
+        driver: string | null;
+        supports_webp: boolean;
+        max_dimension: number;
+        max_source_pixels: number;
+        default_quality: number;
+        max_variants_per_file: number;
+        rate_limit_per_minute: number;
+    };
+    settings: {
+        enabled: boolean;
+        default_quality: number;
+        default_format: 'auto' | 'webp' | 'jpeg' | 'png' | 'original';
+        max_dimension: number;
+    };
+    cache: {
+        variants_count: number;
+        cache_bytes: number;
+    };
 };
 
 function formatBytes(bytes: number): string {
@@ -219,6 +245,7 @@ export default function ClientAppStorage({
     allFolders = ['/'],
     storageStats,
     storageQuota,
+    imageOptimization,
     storageFilters,
 }: {
     app: ZenbaseApp;
@@ -226,6 +253,7 @@ export default function ClientAppStorage({
     allFolders?: string[];
     storageStats?: StorageStats;
     storageQuota?: StorageQuota;
+    imageOptimization?: StorageImageOptimization;
     storageFilters?: StorageFilters;
 }) {
     const files: ZenbaseFile[] = paginatedFiles?.items ?? app.files ?? [];
@@ -271,11 +299,36 @@ export default function ClientAppStorage({
     const [previewLoading, setPreviewLoading] = useState(false);
     const [imageZoomed, setImageZoomed] = useState(false);
     const [copiedValue, setCopiedValue] = useState<string | null>(null);
+    const [purgingCache, setPurgingCache] = useState(false);
+
+    // Image Optimization URL Builder (inside Image Preview Modal)
+    const [imgOptOpen, setImgOptOpen] = useState(false);
+    const [imgWidth, setImgWidth] = useState('');
+    const [imgHeight, setImgHeight] = useState('');
+    const [imgScale, setImgScale] = useState('');
+    const [imgFit, setImgFit] = useState<
+        'inside' | 'cover' | 'contain' | 'fill'
+    >('inside');
+    const [imgQuality, setImgQuality] = useState(
+        String(imageOptimization?.settings.default_quality ?? 80),
+    );
+    const [imgFormat, setImgFormat] = useState<
+        'auto' | 'webp' | 'jpeg' | 'png' | 'original'
+    >('auto');
 
     useEffect(() => {
         if (!previewFile) {
             setPreviewTextContent(null);
             setImageZoomed(false);
+            setImgOptOpen(false);
+            setImgWidth('');
+            setImgHeight('');
+            setImgScale('');
+            setImgFit('inside');
+            setImgQuality(
+                String(imageOptimization?.settings.default_quality ?? 80),
+            );
+            setImgFormat('auto');
 
             return;
         }
@@ -377,6 +430,84 @@ export default function ClientAppStorage({
         }, 2000);
     }
 
+    function buildOptimizedImageUrl(
+        file: ZenbaseFile,
+        forceDownload = false,
+    ): string {
+        const params = new URLSearchParams();
+        const w = Number.parseInt(imgWidth, 10);
+        const h = Number.parseInt(imgHeight, 10);
+        const s = Number.parseFloat(imgScale);
+        const q = Number.parseInt(imgQuality, 10);
+
+        if (!Number.isNaN(w) && w >= 16) {
+            params.set('w', String(w));
+        }
+        if (!Number.isNaN(h) && h >= 16) {
+            params.set('h', String(h));
+        }
+        if (!Number.isNaN(s) && s > 0 && s < 1) {
+            params.set('scale', String(Number(s.toFixed(2))));
+        }
+        if (imgFit !== 'inside') {
+            params.set('fit', imgFit);
+        }
+        if (!Number.isNaN(q) && q >= 10 && q <= 95) {
+            params.set('q', String(q));
+        }
+        if (imgFormat !== 'original') {
+            params.set('format', imgFormat);
+        }
+        if (forceDownload) {
+            params.set('download', '1');
+        }
+
+        const qs = params.toString();
+
+        return qs ? `${file.url}?${qs}` : file.url;
+    }
+
+    function buildSdkImageSnippet(file: ZenbaseFile): string {
+        const lines: string[] = [];
+        const w = Number.parseInt(imgWidth, 10);
+        const h = Number.parseInt(imgHeight, 10);
+        const s = Number.parseFloat(imgScale);
+        const q = Number.parseInt(imgQuality, 10);
+
+        if (!Number.isNaN(w) && w >= 16) {
+            lines.push(`  width: ${w},`);
+        }
+        if (!Number.isNaN(h) && h >= 16) {
+            lines.push(`  height: ${h},`);
+        }
+        if (!Number.isNaN(s) && s > 0 && s < 1) {
+            lines.push(`  scale: ${Number(s.toFixed(2))},`);
+        }
+        if (imgFit !== 'inside') {
+            lines.push(`  fit: '${imgFit}',`);
+        }
+        if (!Number.isNaN(q) && q >= 10 && q <= 95) {
+            lines.push(`  quality: ${q},`);
+        }
+        if (imgFormat !== 'original') {
+            lines.push(`  format: '${imgFormat}',`);
+        }
+
+        return `const optimizedUrl = zb.storage.getImageUrl('${file.id}', {\n${lines.join('\n')}\n});`;
+    }
+
+    function handlePurgeImageCache() {
+        setPurgingCache(true);
+        router.post(
+            `/dashboard/apps/${app.id}/storage/image-cache/purge`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setPurgingCache(false),
+            },
+        );
+    }
+
     function renderFileIcon(file: ZenbaseFile) {
         const cat = getFileCategory(file);
         switch (cat) {
@@ -398,9 +529,9 @@ export default function ClientAppStorage({
     return (
         <>
             <Head title={`${app.name} — Gestionnaire de Fichiers Pro`} />
-            <div className="space-y-4">
+            <div className="flex flex-col gap-4 lg:h-[calc(100svh-8.25rem)] lg:min-h-0 lg:overflow-hidden group-has-data-[collapsible=icon]/sidebar-wrapper:lg:h-[calc(100svh-7.75rem)]">
                 {/* Storage Pro Header & KPIs */}
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card px-4 py-3 shadow-xs">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 rounded-xl border bg-card px-4 py-3 shadow-xs">
                     <div className="flex items-center gap-3">
                         <div className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
                             <HardDrive className="size-5" />
@@ -456,13 +587,13 @@ export default function ClientAppStorage({
                 </div>
 
                 {/* Main Explorer Workspace */}
-                <div className="grid min-h-[600px] overflow-hidden rounded-xl bg-card shadow-xs lg:grid-cols-12">
+                <div className="grid min-h-0 flex-1 overflow-hidden rounded-xl border bg-card shadow-xs lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)]">
                     {/* Left Folder Tree & Quick Filters */}
-                    <div className="flex flex-col bg-muted/25 lg:col-span-3">
-                        <div className="px-3.5 py-2.5 text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                    <div className="flex min-h-0 flex-col overflow-hidden border-b bg-muted/25 lg:col-span-3 lg:border-r lg:border-b-0">
+                        <div className="shrink-0 border-b px-3.5 py-2.5 text-xs font-bold tracking-wider text-muted-foreground uppercase">
                             Arborescence Dossiers
                         </div>
-                        <div className="space-y-1 p-2">
+                        <div className="max-h-64 min-h-0 flex-1 space-y-1 overflow-y-auto p-2 lg:max-h-none">
                             <button
                                 type="button"
                                 onClick={() => {
@@ -513,7 +644,7 @@ export default function ClientAppStorage({
                             })}
                         </div>
 
-                        <div className="mt-auto border-t p-3.5 text-xs">
+                        <div className="max-h-[45%] shrink-0 overflow-y-auto border-t p-3.5 text-xs">
                             <div className="font-semibold text-foreground">
                                 Statistiques Stockage
                             </div>
@@ -588,14 +719,70 @@ export default function ClientAppStorage({
                                         )}
                                     </div>
                                 )}
+                                {imageOptimization && (
+                                    <div className="mt-2 space-y-2 border-t pt-2.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="flex items-center gap-1 font-medium text-foreground">
+                                                <Sparkles className="size-3 text-emerald-500" />
+                                                Optimiseur d&apos;images
+                                            </span>
+                                            <Badge
+                                                variant="secondary"
+                                                className={`h-4 px-1.5 font-mono text-[9px] uppercase ${
+                                                    imageOptimization
+                                                        .capabilities.available
+                                                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                                        : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                                }`}
+                                            >
+                                                {imageOptimization.capabilities
+                                                    .driver
+                                                    ? `${imageOptimization.capabilities.driver}${imageOptimization.capabilities.supports_webp ? ' · webp' : ''}`
+                                                    : 'ext-gd requis'}
+                                            </Badge>
+                                        </div>
+                                        <div className="flex justify-between text-[11px]">
+                                            <span>Cache variantes :</span>
+                                            <span className="font-mono text-foreground">
+                                                {
+                                                    imageOptimization.cache
+                                                        .variants_count
+                                                }{' '}
+                                                (
+                                                {formatBytes(
+                                                    imageOptimization.cache
+                                                        .cache_bytes,
+                                                )}
+                                                )
+                                            </span>
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={
+                                                purgingCache ||
+                                                imageOptimization.cache
+                                                    .variants_count === 0
+                                            }
+                                            onClick={handlePurgeImageCache}
+                                            className="h-7 w-full text-[11px]"
+                                        >
+                                            <Trash2 className="mr-1.5 size-3" />
+                                            {purgingCache
+                                                ? 'Nettoyage...'
+                                                : "Vider le cache d'images"}
+                                        </Button>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
 
                     {/* Right Files Explorer */}
-                    <div className="flex flex-col lg:col-span-9">
+                    <div className="flex min-h-0 flex-col overflow-hidden lg:col-span-9">
                         {/* Toolbar */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 p-3">
+                        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/30 p-3">
                             <form
                                 onSubmit={(e) => {
                                     e.preventDefault();
@@ -723,7 +910,13 @@ export default function ClientAppStorage({
                         </div>
 
                         {/* Files View */}
-                        <div className="flex-1 overflow-y-auto p-4">
+                        <div
+                            className={`min-h-0 flex-1 overflow-y-auto ${
+                                files.length > 0 && viewMode === 'table'
+                                    ? 'overflow-x-auto px-4 pb-4'
+                                    : 'p-4'
+                            }`}
+                        >
                             {files.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center py-16 text-center">
                                     <FolderOpen className="size-10 text-muted-foreground/50" />
@@ -740,207 +933,199 @@ export default function ClientAppStorage({
                                     </p>
                                 </div>
                             ) : viewMode === 'table' ? (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left text-xs">
-                                        <thead>
-                                            <tr className="border-b text-[11px] text-muted-foreground uppercase">
-                                                <th className="w-8 pb-2.5">
-                                                    <button
-                                                        type="button"
-                                                        onClick={
-                                                            toggleSelectAll
-                                                        }
-                                                        className="text-muted-foreground hover:text-foreground"
-                                                    >
-                                                        {selectedIds.length ===
-                                                            files.length &&
-                                                        files.length > 0 ? (
-                                                            <CheckSquare className="size-4 text-emerald-600" />
-                                                        ) : (
-                                                            <Square className="size-4" />
-                                                        )}
-                                                    </button>
-                                                </th>
-                                                <th className="pb-2.5">
-                                                    Fichier
-                                                </th>
-                                                <th className="pb-2.5">
-                                                    Dossier
-                                                </th>
-                                                <th className="pb-2.5">
-                                                    Type MIME
-                                                </th>
-                                                <th className="pb-2.5">
-                                                    Taille
-                                                </th>
-                                                <th className="pb-2.5">
-                                                    Créé le
-                                                </th>
-                                                <th className="pb-2.5 text-right">
-                                                    Outils & Prévisualisation
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y">
-                                            {files.map((file) => {
-                                                const isChecked =
-                                                    selectedIds.includes(
-                                                        file.id,
-                                                    );
+                                <table className="w-full text-left text-xs">
+                                    <thead className="sticky top-0 z-10 bg-card">
+                                        <tr className="border-b text-[11px] text-muted-foreground uppercase">
+                                            <th className="w-8 pt-3.5 pb-2.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={toggleSelectAll}
+                                                    className="text-muted-foreground hover:text-foreground"
+                                                >
+                                                    {selectedIds.length ===
+                                                        files.length &&
+                                                    files.length > 0 ? (
+                                                        <CheckSquare className="size-4 text-emerald-600" />
+                                                    ) : (
+                                                        <Square className="size-4" />
+                                                    )}
+                                                </button>
+                                            </th>
+                                            <th className="pt-3.5 pb-2.5">
+                                                Fichier
+                                            </th>
+                                            <th className="pt-3.5 pb-2.5">
+                                                Dossier
+                                            </th>
+                                            <th className="pt-3.5 pb-2.5">
+                                                Type MIME
+                                            </th>
+                                            <th className="pt-3.5 pb-2.5">
+                                                Taille
+                                            </th>
+                                            <th className="pt-3.5 pb-2.5">
+                                                Créé le
+                                            </th>
+                                            <th className="pt-3.5 pb-2.5 text-right">
+                                                Outils & Prévisualisation
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y">
+                                        {files.map((file) => {
+                                            const isChecked =
+                                                selectedIds.includes(file.id);
 
-                                                return (
-                                                    <tr
-                                                        key={file.id}
-                                                        className={`transition hover:bg-muted/40 ${
-                                                            isChecked
-                                                                ? 'bg-emerald-500/5'
-                                                                : ''
-                                                        }`}
-                                                    >
-                                                        <td className="py-2.5">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    toggleSelectFile(
-                                                                        file.id,
-                                                                    )
+                                            return (
+                                                <tr
+                                                    key={file.id}
+                                                    className={`transition hover:bg-muted/40 ${
+                                                        isChecked
+                                                            ? 'bg-emerald-500/5'
+                                                            : ''
+                                                    }`}
+                                                >
+                                                    <td className="py-2.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                toggleSelectFile(
+                                                                    file.id,
+                                                                )
+                                                            }
+                                                        >
+                                                            {isChecked ? (
+                                                                <CheckSquare className="size-4 text-emerald-600" />
+                                                            ) : (
+                                                                <Square className="size-4 text-muted-foreground" />
+                                                            )}
+                                                        </button>
+                                                    </td>
+                                                    <td className="py-2.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setPreviewFile(
+                                                                    file,
+                                                                )
+                                                            }
+                                                            className="flex items-center gap-2 font-medium hover:text-emerald-600 hover:underline"
+                                                        >
+                                                            {renderFileIcon(
+                                                                file,
+                                                            )}
+                                                            <span className="max-w-[220px] truncate">
+                                                                {
+                                                                    file.original_name
                                                                 }
-                                                            >
-                                                                {isChecked ? (
-                                                                    <CheckSquare className="size-4 text-emerald-600" />
-                                                                ) : (
-                                                                    <Square className="size-4 text-muted-foreground" />
-                                                                )}
-                                                            </button>
-                                                        </td>
-                                                        <td className="py-2.5">
-                                                            <button
+                                                            </span>
+                                                        </button>
+                                                    </td>
+                                                    <td className="py-2.5 font-mono text-muted-foreground">
+                                                        {file.folder}
+                                                    </td>
+                                                    <td className="py-2.5">
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="font-mono text-[10px]"
+                                                        >
+                                                            {file.mime_type}
+                                                        </Badge>
+                                                    </td>
+                                                    <td className="py-2.5 font-mono">
+                                                        {formatBytes(file.size)}
+                                                    </td>
+                                                    <td
+                                                        className="py-2.5 font-mono whitespace-nowrap text-muted-foreground"
+                                                        title={formatDateLong(
+                                                            file.created_at,
+                                                        )}
+                                                    >
+                                                        <span className="inline-flex items-center gap-1">
+                                                            <Calendar className="size-3 shrink-0 text-muted-foreground/70" />
+                                                            {formatDateTime(
+                                                                file.created_at,
+                                                            )}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2.5 text-right">
+                                                        <div className="inline-flex items-center gap-1">
+                                                            <Button
                                                                 type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="h-7 px-2 text-xs"
                                                                 onClick={() =>
                                                                     setPreviewFile(
                                                                         file,
                                                                     )
                                                                 }
-                                                                className="flex items-center gap-2 font-medium hover:text-emerald-600 hover:underline"
                                                             >
-                                                                {renderFileIcon(
-                                                                    file,
+                                                                <Eye className="mr-1 size-3.5 text-emerald-600" />
+                                                                Aperçu
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                className="h-7 px-2 text-xs"
+                                                                onClick={() =>
+                                                                    setDetailsFile(
+                                                                        file,
+                                                                    )
+                                                                }
+                                                                title="Détails du fichier"
+                                                            >
+                                                                <Info className="size-3.5 text-sky-600 dark:text-sky-400" />
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                className="h-7 px-2 text-xs"
+                                                                onClick={() =>
+                                                                    copyToClipboard(
+                                                                        file.url,
+                                                                    )
+                                                                }
+                                                                title="Copier l'URL publique"
+                                                            >
+                                                                {copiedValue ===
+                                                                file.url ? (
+                                                                    <Check className="size-3.5 text-emerald-600" />
+                                                                ) : (
+                                                                    <Copy className="size-3.5" />
                                                                 )}
-                                                                <span className="max-w-[220px] truncate">
-                                                                    {
-                                                                        file.original_name
-                                                                    }
-                                                                </span>
+                                                            </Button>
+                                                            <a
+                                                                href={`${file.url}?download=1`}
+                                                                download={
+                                                                    file.original_name
+                                                                }
+                                                                className="inline-flex h-7 items-center rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                                title="Télécharger"
+                                                            >
+                                                                <Download className="size-3.5" />
+                                                            </a>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setFileToDelete(
+                                                                        file,
+                                                                    )
+                                                                }
+                                                                className="inline-flex h-7 items-center rounded-md px-2 text-red-500 hover:bg-red-500/10"
+                                                                title="Supprimer"
+                                                            >
+                                                                <Trash2 className="size-3.5" />
                                                             </button>
-                                                        </td>
-                                                        <td className="py-2.5 font-mono text-muted-foreground">
-                                                            {file.folder}
-                                                        </td>
-                                                        <td className="py-2.5">
-                                                            <Badge
-                                                                variant="outline"
-                                                                className="font-mono text-[10px]"
-                                                            >
-                                                                {file.mime_type}
-                                                            </Badge>
-                                                        </td>
-                                                        <td className="py-2.5 font-mono">
-                                                            {formatBytes(
-                                                                file.size,
-                                                            )}
-                                                        </td>
-                                                        <td
-                                                            className="py-2.5 font-mono whitespace-nowrap text-muted-foreground"
-                                                            title={formatDateLong(
-                                                                file.created_at,
-                                                            )}
-                                                        >
-                                                            <span className="inline-flex items-center gap-1">
-                                                                <Calendar className="size-3 shrink-0 text-muted-foreground/70" />
-                                                                {formatDateTime(
-                                                                    file.created_at,
-                                                                )}
-                                                            </span>
-                                                        </td>
-                                                        <td className="py-2.5 text-right">
-                                                            <div className="inline-flex items-center gap-1">
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    className="h-7 px-2 text-xs"
-                                                                    onClick={() =>
-                                                                        setPreviewFile(
-                                                                            file,
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <Eye className="mr-1 size-3.5 text-emerald-600" />
-                                                                    Aperçu
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    variant="ghost"
-                                                                    className="h-7 px-2 text-xs"
-                                                                    onClick={() =>
-                                                                        setDetailsFile(
-                                                                            file,
-                                                                        )
-                                                                    }
-                                                                    title="Détails du fichier"
-                                                                >
-                                                                    <Info className="size-3.5 text-sky-600 dark:text-sky-400" />
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    variant="ghost"
-                                                                    className="h-7 px-2 text-xs"
-                                                                    onClick={() =>
-                                                                        copyToClipboard(
-                                                                            file.url,
-                                                                        )
-                                                                    }
-                                                                    title="Copier l'URL publique"
-                                                                >
-                                                                    {copiedValue ===
-                                                                    file.url ? (
-                                                                        <Check className="size-3.5 text-emerald-600" />
-                                                                    ) : (
-                                                                        <Copy className="size-3.5" />
-                                                                    )}
-                                                                </Button>
-                                                                <a
-                                                                    href={`${file.url}?download=1`}
-                                                                    download={
-                                                                        file.original_name
-                                                                    }
-                                                                    className="inline-flex h-7 items-center rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                                    title="Télécharger"
-                                                                >
-                                                                    <Download className="size-3.5" />
-                                                                </a>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        setFileToDelete(
-                                                                            file,
-                                                                        )
-                                                                    }
-                                                                    className="inline-flex h-7 items-center rounded-md px-2 text-red-500 hover:bg-red-500/10"
-                                                                    title="Supprimer"
-                                                                >
-                                                                    <Trash2 className="size-3.5" />
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
                             ) : (
                                 <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
                                     {files.map((file) => {
@@ -1059,7 +1244,7 @@ export default function ClientAppStorage({
                         </div>
 
                         {/* Pagination Footer */}
-                        <div className="flex items-center justify-between border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
+                        <div className="flex shrink-0 items-center justify-between border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
                             <span>
                                 Affichage de <strong>{files.length}</strong> sur{' '}
                                 <strong>
@@ -1227,8 +1412,24 @@ export default function ClientAppStorage({
                             <div className="min-w-0 space-y-4 overflow-hidden">
                                 {/* Format-specific Preview Container */}
                                 {getFileCategory(previewFile) === 'image' && (
-                                    <div className="space-y-2">
-                                        <div className="flex justify-end">
+                                    <div className="space-y-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant={
+                                                    imgOptOpen
+                                                        ? 'default'
+                                                        : 'outline'
+                                                }
+                                                className="h-7 text-xs"
+                                                onClick={() =>
+                                                    setImgOptOpen((v) => !v)
+                                                }
+                                            >
+                                                <SlidersHorizontal className="mr-1.5 size-3.5" />
+                                                Optimiser / Redimensionner
+                                            </Button>
                                             <Button
                                                 type="button"
                                                 size="sm"
@@ -1253,7 +1454,13 @@ export default function ClientAppStorage({
                                         </div>
                                         <div className="flex max-h-96 w-full items-center justify-center overflow-auto rounded-xl border bg-zinc-900/5 p-4 dark:bg-zinc-900">
                                             <img
-                                                src={previewFile.url}
+                                                src={
+                                                    imgOptOpen
+                                                        ? buildOptimizedImageUrl(
+                                                              previewFile,
+                                                          )
+                                                        : previewFile.url
+                                                }
                                                 alt={previewFile.original_name}
                                                 className={`rounded transition-transform ${
                                                     imageZoomed
@@ -1262,6 +1469,307 @@ export default function ClientAppStorage({
                                                 }`}
                                             />
                                         </div>
+
+                                        {imgOptOpen && (
+                                            <div className="space-y-3 rounded-xl border bg-muted/25 p-3.5 text-xs">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span className="flex items-center gap-1.5 font-semibold">
+                                                        <Sparkles className="size-3.5 text-emerald-500" />
+                                                        Générateur d&apos;URL
+                                                        optimisée (serveur)
+                                                    </span>
+                                                    <div className="flex flex-wrap gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setImgWidth(
+                                                                    '300',
+                                                                );
+                                                                setImgHeight(
+                                                                    '300',
+                                                                );
+                                                                setImgScale('');
+                                                                setImgFit(
+                                                                    'cover',
+                                                                );
+                                                                setImgQuality(
+                                                                    '80',
+                                                                );
+                                                                setImgFormat(
+                                                                    'webp',
+                                                                );
+                                                            }}
+                                                            className="rounded-md bg-muted px-2 py-0.5 font-mono text-[10px] hover:bg-muted/80"
+                                                        >
+                                                            Avatar 300×300
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setImgWidth(
+                                                                    '800',
+                                                                );
+                                                                setImgHeight(
+                                                                    '',
+                                                                );
+                                                                setImgScale('');
+                                                                setImgFit(
+                                                                    'inside',
+                                                                );
+                                                                setImgQuality(
+                                                                    '80',
+                                                                );
+                                                                setImgFormat(
+                                                                    'auto',
+                                                                );
+                                                            }}
+                                                            className="rounded-md bg-muted px-2 py-0.5 font-mono text-[10px] hover:bg-muted/80"
+                                                        >
+                                                            Carte 800px
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setImgWidth('');
+                                                                setImgHeight(
+                                                                    '',
+                                                                );
+                                                                setImgScale(
+                                                                    '0.5',
+                                                                );
+                                                                setImgFit(
+                                                                    'inside',
+                                                                );
+                                                                setImgQuality(
+                                                                    '75',
+                                                                );
+                                                                setImgFormat(
+                                                                    'webp',
+                                                                );
+                                                            }}
+                                                            className="rounded-md bg-muted px-2 py-0.5 font-mono text-[10px] hover:bg-muted/80"
+                                                        >
+                                                            Échelle 50%
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[10px] text-muted-foreground uppercase">
+                                                            Largeur (w)
+                                                        </Label>
+                                                        <Input
+                                                            type="number"
+                                                            min={16}
+                                                            max={
+                                                                imageOptimization
+                                                                    ?.settings
+                                                                    .max_dimension ??
+                                                                2048
+                                                            }
+                                                            placeholder="auto"
+                                                            value={imgWidth}
+                                                            onChange={(e) =>
+                                                                setImgWidth(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className="h-7 font-mono text-xs"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[10px] text-muted-foreground uppercase">
+                                                            Hauteur (h)
+                                                        </Label>
+                                                        <Input
+                                                            type="number"
+                                                            min={16}
+                                                            max={
+                                                                imageOptimization
+                                                                    ?.settings
+                                                                    .max_dimension ??
+                                                                2048
+                                                            }
+                                                            placeholder="auto"
+                                                            value={imgHeight}
+                                                            onChange={(e) =>
+                                                                setImgHeight(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className="h-7 font-mono text-xs"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[10px] text-muted-foreground uppercase">
+                                                            Échelle
+                                                        </Label>
+                                                        <Input
+                                                            type="number"
+                                                            step="0.1"
+                                                            min={0.1}
+                                                            max={1}
+                                                            placeholder="1.0"
+                                                            value={imgScale}
+                                                            onChange={(e) =>
+                                                                setImgScale(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className="h-7 font-mono text-xs"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[10px] text-muted-foreground uppercase">
+                                                            Recadrage
+                                                        </Label>
+                                                        <select
+                                                            value={imgFit}
+                                                            onChange={(e) =>
+                                                                setImgFit(
+                                                                    e.target
+                                                                        .value as
+                                                                        | 'inside'
+                                                                        | 'cover'
+                                                                        | 'contain'
+                                                                        | 'fill',
+                                                                )
+                                                            }
+                                                            className="h-7 w-full rounded-md border bg-background px-2 font-mono text-xs"
+                                                        >
+                                                            <option value="inside">
+                                                                inside
+                                                            </option>
+                                                            <option value="cover">
+                                                                cover
+                                                            </option>
+                                                            <option value="contain">
+                                                                contain
+                                                            </option>
+                                                            <option value="fill">
+                                                                fill
+                                                            </option>
+                                                        </select>
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[10px] text-muted-foreground uppercase">
+                                                            Qualité (q)
+                                                        </Label>
+                                                        <Input
+                                                            type="number"
+                                                            min={10}
+                                                            max={95}
+                                                            value={imgQuality}
+                                                            onChange={(e) =>
+                                                                setImgQuality(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className="h-7 font-mono text-xs"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[10px] text-muted-foreground uppercase">
+                                                            Format
+                                                        </Label>
+                                                        <select
+                                                            value={imgFormat}
+                                                            onChange={(e) =>
+                                                                setImgFormat(
+                                                                    e.target
+                                                                        .value as
+                                                                        | 'auto'
+                                                                        | 'webp'
+                                                                        | 'jpeg'
+                                                                        | 'png'
+                                                                        | 'original',
+                                                                )
+                                                            }
+                                                            className="h-7 w-full rounded-md border bg-background px-2 font-mono text-xs"
+                                                        >
+                                                            <option value="auto">
+                                                                auto (WebP)
+                                                            </option>
+                                                            <option value="webp">
+                                                                webp
+                                                            </option>
+                                                            <option value="jpeg">
+                                                                jpeg
+                                                            </option>
+                                                            <option value="png">
+                                                                png
+                                                            </option>
+                                                            <option value="original">
+                                                                original
+                                                            </option>
+                                                        </select>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-2">
+                                                    <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+                                                        {buildOptimizedImageUrl(
+                                                            previewFile,
+                                                        )}
+                                                    </code>
+                                                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="h-6 px-2 text-[11px]"
+                                                            onClick={() =>
+                                                                copyToClipboard(
+                                                                    buildOptimizedImageUrl(
+                                                                        previewFile,
+                                                                    ),
+                                                                )
+                                                            }
+                                                        >
+                                                            <Copy className="mr-1 size-3" />
+                                                            URL
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="h-6 px-2 text-[11px]"
+                                                            onClick={() =>
+                                                                copyToClipboard(
+                                                                    buildSdkImageSnippet(
+                                                                        previewFile,
+                                                                    ),
+                                                                )
+                                                            }
+                                                        >
+                                                            <Copy className="mr-1 size-3" />
+                                                            SDK
+                                                        </Button>
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            className="h-6 px-2 text-[11px]"
+                                                        >
+                                                            <a
+                                                                href={buildOptimizedImageUrl(
+                                                                    previewFile,
+                                                                    true,
+                                                                )}
+                                                                download
+                                                            >
+                                                                <Download className="mr-1 size-3" />
+                                                                Télécharger
+                                                            </a>
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
 

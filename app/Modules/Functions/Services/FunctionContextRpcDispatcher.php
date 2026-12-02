@@ -169,6 +169,10 @@ class FunctionContextRpcDispatcher
             'delete' => $context->storage->delete(
                 $this->requireString($args, 'file_id_or_path'),
             ),
+            'getImageUrl' => $context->storage->getImageUrl(
+                $this->requireString($args, 'file_id_or_path'),
+                is_array($args['options'] ?? null) ? $args['options'] : [],
+            ),
             default => throw new InvalidArgumentException("Méthode storage RPC inconnue : [{$method}]."),
         };
     }

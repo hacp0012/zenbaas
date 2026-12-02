@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 
 #[Name('create_record')]
-#[Description('Insert a new JSON document into a NoSQL collection (automatically validates against the collection schema when defined).')]
+#[Description('Insert a new JSON document into a NoSQL collection (automatically validates against the collection schema when defined). Do NOT use this to create Auth users or store passwords; use create_tenant_user so accounts appear in the Auth module and work with zb.auth / RLS.')]
 class CreateRecordTool extends Tool
 {
     public function __construct(

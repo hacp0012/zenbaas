@@ -41,6 +41,7 @@ class ListStorageFilesTool extends Tool
         $limit = isset($validated['limit']) ? (int) $validated['limit'] : 50;
 
         $allFiles = $this->storageManager->list($app, $folder);
+        $imageTransformer = $this->storageManager->imageTransformer;
         $files = $allFiles->take($limit)->map(fn (AppFile $file): array => [
             'id' => $file->id,
             'folder' => $file->folder,
@@ -48,6 +49,7 @@ class ListStorageFilesTool extends Tool
             'original_name' => $file->original_name,
             'size' => $file->size,
             'mime_type' => $file->mime_type,
+            'is_image' => $imageTransformer->isTransformableMime($file->mime_type),
             'url' => $file->url,
             'created_at' => $file->created_at?->toIso8601String(),
         ])->values()->all();
@@ -57,6 +59,11 @@ class ListStorageFilesTool extends Tool
             'returned' => count($files),
             'total' => $allFiles->count(),
             'usage' => $this->storageManager->getStorageUsageSummary($app),
+            'image_optimization' => [
+                'capabilities' => $imageTransformer->capabilities(),
+                'example_query' => '?w=400&h=400&fit=cover&q=80&format=auto',
+                'mcp_tool' => 'get_image_transform_url',
+            ],
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 

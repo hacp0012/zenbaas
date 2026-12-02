@@ -19,6 +19,7 @@ use App\Mcp\Resources\WebFunctionsDocsResource;
 use App\Mcp\Servers\ZenbaseAppServer;
 use App\Mcp\Support\McpAppContext;
 use App\Mcp\Tools\App\GetAppInfoTool;
+use App\Mcp\Tools\Auth\CreateTenantUserTool;
 use App\Mcp\Tools\Auth\ListTenantUsersTool;
 use App\Mcp\Tools\Auth\ManageTenantUserTool;
 use App\Mcp\Tools\Database\CreateCollectionTool;
@@ -170,6 +171,7 @@ test('mcp http endpoint initializes and enforces read-only tool visibility over 
         'create_collection',
         'create_record',
         'delete_collection',
+        'create_tenant_user',
         'manage_tenant_user',
         'delete_storage_file',
         'upsert_function',
@@ -323,6 +325,38 @@ test('mcp auth, storage, and functions tools respect granular permissions and sa
 
     app(McpAppContext::class)->setApp($app);
     app(TenantManagerService::class)->connect($app);
+
+    // Auth: create a tenant user via MCP, ensure secrets are never exposed, duplicate fails, and user can sign in
+    ZenbaseAppServer::tool(CreateTenantUserTool::class, [
+        'name' => 'Alice MCP',
+        'email' => 'Alice.MCP@example.com',
+        'password' => 'McpCreatedPass123!',
+    ])->assertOk()
+        ->assertSee('"created": true')
+        ->assertSee('alice.mcp@example.com')
+        ->assertSee('Alice MCP')
+        ->assertDontSee('McpCreatedPass123!')
+        ->assertDontSee('password_hash')
+        ->assertDontSee('zb_token_');
+
+    // Duplicate email returns an error
+    ZenbaseAppServer::tool(CreateTenantUserTool::class, [
+        'email' => 'alice.mcp@example.com',
+        'password' => 'AnotherPass123!',
+    ])->assertHasErrors();
+
+    // Created MCP user is visible in list_tenant_users and can authenticate via /api/v1/auth/signin
+    ZenbaseAppServer::tool(ListTenantUsersTool::class, ['search' => 'alice.mcp@'])
+        ->assertOk()
+        ->assertSee('alice.mcp@example.com')
+        ->assertSee('Alice MCP');
+
+    $this->postJson('/api/v1/auth/signin', [
+        'email' => 'alice.mcp@example.com',
+        'password' => 'McpCreatedPass123!',
+    ], ['X-Zenbase-Api-Key' => $app->public_key])
+        ->assertOk()
+        ->assertJsonPath('data.user.email', 'alice.mcp@example.com');
 
     // Auth: sign up a tenant user and verify secrets are never exposed
     $signedUp = app(AuthManager::class)->signUp('client@example.com', 'TopSecret123!');
@@ -541,7 +575,7 @@ test('mcp resources and prompts return app metadata, schemas, stubs, docs, and g
         ->assertDontSee('whsec_super_secret_never_leak')
         ->assertDontSee('tok_hidden_value');
 
-    expect(ZenbaseAppServer::resourceCatalog())->toHaveCount(11);
+    expect(ZenbaseAppServer::resourceCatalog())->toHaveCount(12);
     expect(ZenbaseAppServer::promptCatalog())->toHaveCount(11);
 
     app(TenantManagerService::class)->deleteDatabase($app);

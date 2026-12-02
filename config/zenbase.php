@@ -69,4 +69,30 @@ return [
         'js_max_rpc_rounds' => max(1, min(100, (int) env('ZENBASE_JS_FUNCTIONS_MAX_RPC_ROUNDS', 25))),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Server-Side Image Optimization & Transformations (Storage)
+    |--------------------------------------------------------------------------
+    |
+    | On-demand & upload-time image compression, resizing, cropping, and format
+    | negotiation (WebP / JPEG / PNG) with isolated per-app disk caching.
+    | Driver priority in `auto` mode: Imagick -> GD -> graceful passthrough.
+    |
+    */
+
+    'images' => [
+        'enabled' => filter_var(
+            env('ZENBASE_IMAGES_ENABLED', true),
+            FILTER_VALIDATE_BOOLEAN,
+        ),
+        'driver' => (string) env('ZENBASE_IMAGES_DRIVER', 'auto'),
+        'max_dimension' => max(64, min(4096, (int) env('ZENBASE_IMAGES_MAX_DIMENSION', 2048))),
+        'max_source_pixels' => max(1_000_000, (int) env('ZENBASE_IMAGES_MAX_SOURCE_PIXELS', 25_000_000)),
+        'default_quality' => max(10, min(95, (int) env('ZENBASE_IMAGES_DEFAULT_QUALITY', 80))),
+        'max_variants_per_file' => max(1, min(100, (int) env('ZENBASE_IMAGES_MAX_VARIANTS_PER_FILE', 20))),
+        'rate_limit_per_minute' => max(5, min(600, (int) env('ZENBASE_IMAGES_RATE_LIMIT_PER_MINUTE', 60))),
+        'cache_disk' => (string) env('ZENBASE_IMAGES_CACHE_DISK', 'local'),
+        'cache_dir' => trim((string) env('ZENBASE_IMAGES_CACHE_DIR', 'image-cache'), '/'),
+    ],
+
 ];

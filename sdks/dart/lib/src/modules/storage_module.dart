@@ -15,14 +15,16 @@ class StorageModule {
   /// Uploads raw binary [bytes] to the application's isolated storage.
   ///
   /// Works uniformly on Flutter Mobile, Desktop, Web, and Dart Server/CLI
-  /// without requiring `dart:io`. Returns HTTP `413` error when the owner's
-  /// storage quota is exceeded.
+  /// without requiring `dart:io`. Pass [optimize] to compress or resize images
+  /// on the Zenbase server during upload. Returns HTTP `413` error when the
+  /// owner's storage quota is exceeded.
   Future<ZenbaseUploadResult> uploadBytes({
     required String path,
     required List<int> bytes,
     String? folder,
     String? filename,
     String? mimeType,
+    ZenbaseImageOptions? optimize,
   }) async {
     final segments = path.replaceAll('\\', '/').split('/');
     final inferredName = (filename != null && filename.trim().isNotEmpty)
@@ -34,6 +36,7 @@ class StorageModule {
     final fields = <String, String>{
       'path': path,
       if (folder != null && folder.trim().isNotEmpty) 'folder': folder.trim(),
+      if (optimize != null) ...optimize.toUploadFields(),
     };
 
     final result = await _http.uploadMultipart<ZenbaseStoredFile>(
@@ -128,6 +131,86 @@ class StorageModule {
     }
 
     return '$origin/storage/files/${Uri.encodeComponent(clean)}';
+  }
+
+  /// Builds a server-side optimized image URL ready for `Image.network()` or `CachedNetworkImage`.
+  ///
+  /// All compression, scaling, resizing, and cropping happens on the Zenbase
+  /// server with persistent caching.
+  String getImageUrl(
+    String fileIdOrPath, {
+    ZenbaseImageOptions? options,
+    int? width,
+    int? height,
+    double? scale,
+    double? dpr,
+    ZenbaseImageFit? fit,
+    int? quality,
+    ZenbaseImageFormat? format,
+    bool download = false,
+  }) {
+    final effective = options ??
+        ZenbaseImageOptions(
+          width: width,
+          height: height,
+          scale: scale,
+          dpr: dpr,
+          fit: fit,
+          quality: quality,
+          format: format,
+          download: download,
+        );
+
+    final base = getPublicUrl(fileIdOrPath);
+    final query = effective.toQueryParameters();
+    if (query.isEmpty) {
+      return base;
+    }
+
+    final uri = Uri.parse(base);
+    final merged = <String, String>{
+      ...uri.queryParameters,
+      ...query,
+    };
+
+    return uri.replace(queryParameters: merged).toString();
+  }
+
+  /// Downloads an image already compressed/resized/cropped by the Zenbase server.
+  Future<ZenbaseResponse<Uint8List>> downloadImage(
+    String fileIdOrPath, {
+    ZenbaseImageOptions? options,
+    int? width,
+    int? height,
+    double? scale,
+    double? dpr,
+    ZenbaseImageFit? fit,
+    int? quality,
+    ZenbaseImageFormat? format,
+  }) {
+    final effective = options != null
+        ? ZenbaseImageOptions(
+            width: options.width,
+            height: options.height,
+            scale: options.scale,
+            dpr: options.dpr,
+            fit: options.fit,
+            quality: options.quality,
+            format: options.format,
+            download: true,
+          )
+        : ZenbaseImageOptions(
+            width: width,
+            height: height,
+            scale: scale,
+            dpr: dpr,
+            fit: fit,
+            quality: quality,
+            format: format,
+            download: true,
+          );
+
+    return _http.downloadBytes(getImageUrl(fileIdOrPath, options: effective));
   }
 
   /// Builds the forced-download URL (`?download=1`) for a stored file.

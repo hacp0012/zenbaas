@@ -19,12 +19,14 @@ use App\Mcp\Resources\CollectionSchemaResource;
 use App\Mcp\Resources\FunctionCodeResource;
 use App\Mcp\Resources\FunctionJsStubsResource;
 use App\Mcp\Resources\FunctionStubsResource;
+use App\Mcp\Resources\ImageOptimizationDocsResource;
 use App\Mcp\Resources\PushDocsResource;
 use App\Mcp\Resources\SdkDocsResource;
 use App\Mcp\Resources\SdkReferenceResource;
 use App\Mcp\Resources\SecurityRulesDocsResource;
 use App\Mcp\Resources\WebFunctionsDocsResource;
 use App\Mcp\Tools\App\GetAppInfoTool;
+use App\Mcp\Tools\Auth\CreateTenantUserTool;
 use App\Mcp\Tools\Auth\ListTenantUsersTool;
 use App\Mcp\Tools\Auth\ManageTenantUserTool;
 use App\Mcp\Tools\Database\CreateCollectionTool;
@@ -50,6 +52,7 @@ use App\Mcp\Tools\Push\SendPushNotificationTool;
 use App\Mcp\Tools\Realtime\GetRealtimeStatusTool;
 use App\Mcp\Tools\Realtime\PublishRealtimeBroadcastTool;
 use App\Mcp\Tools\Storage\DeleteStorageFileTool;
+use App\Mcp\Tools\Storage\GetImageTransformUrlTool;
 use App\Mcp\Tools\Storage\ListStorageFilesTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
@@ -63,7 +66,9 @@ Serveur MCP officiel d'une application Zenbase (BaaS multi-tenant Laravel + SQLi
 Utilise `get_app_info` ou les ressources `zenbase://app/overview` et `zenbase://app/security` pour inspecter l'application courante, ses collections, ses fonctions serverless, sa configuration Realtime & Push et ses permissions MCP actives.
 Avant d'écrire ou déboguer une Web Function, note que **JavaScript (`runtime: "js"`, Node.js `worker_threads`) est le langage par défaut** pour toute nouvelle Web Function (sauf demande explicite de PHP), et que `context.auth` (JS) / `$context->auth` (PHP) prend aussi en charge la réinitialisation de mot de passe (`forgotPassword`, `generatePasswordReset` pour e-mail/SMS personnalisé, `verifyPasswordReset`, `resetPassword`). Lis `zenbase://docs/function-js-stubs` (JS/TS), `zenbase://docs/function-stubs` (PHP) et `zenbase://docs/web-functions` (ou `zenbase://functions/{function}/code`).
 Pour intégrer le SDK JavaScript/TypeScript côté client, consulte `zenbase://docs/sdk-js` et `zenbase://docs/sdk-reference`.
+**Règle Auth stricte** : les utilisateurs d'authentification doivent **toujours** être créés dans le module Auth natif (`auth_users`) via `create_tenant_user` (si `allow_auth_management` est activé) ou l'API/SDK `zb.auth.signUp(...)` — ne crée **jamais** de collection NoSQL (`users`, `accounts`, `auth_users`) contenant des mots de passe via `create_record` (ces documents n'apparaissent pas dans la page Auth et cassent RLS/`context.auth`). Stocke uniquement les profils métier additionnels (sans mot de passe) dans une collection NoSQL `profiles` liée par `user_id`.
 Pour diagnostiquer ou intégrer Zenbase Realtime et Zenbase Push, utilise `get_realtime_status`, `list_push_devices`, `list_push_topics`, `list_push_messages` et consulte `zenbase://docs/push`.
+Pour l'optimisation et la transformation d'images côté serveur (compression, dimensions `w`/`h`, échelle `scale`, recadrage `fit`, format `auto`/`webp`), utilise `get_image_transform_url` et consulte `zenbase://docs/image-optimization`.
 MARKDOWN)]
 class ZenbaseAppServer extends Server
 {
@@ -86,8 +91,10 @@ class ZenbaseAppServer extends Server
         UpdateRecordTool::class,
         DeleteRecordTool::class,
         ListTenantUsersTool::class,
+        CreateTenantUserTool::class,
         ManageTenantUserTool::class,
         ListStorageFilesTool::class,
+        GetImageTransformUrlTool::class,
         DeleteStorageFileTool::class,
         ListFunctionsTool::class,
         GetFunctionCodeTool::class,
@@ -113,6 +120,7 @@ class ZenbaseAppServer extends Server
         SdkReferenceResource::class,
         PushDocsResource::class,
         SecurityRulesDocsResource::class,
+        ImageOptimizationDocsResource::class,
     ];
 
     protected array $prompts = [
@@ -165,9 +173,11 @@ class ZenbaseAppServer extends Server
             ['name' => 'update_record', 'module' => 'Database', 'access' => 'write', 'active' => $canWriteDb, 'description' => 'Mettre à jour ou remplacer un document existant.'],
             ['name' => 'delete_record', 'module' => 'Database', 'access' => 'destructive', 'active' => $canWriteDb, 'description' => 'Supprimer un document JSON par ID.'],
             ['name' => 'list_tenant_users', 'module' => 'Auth', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les utilisateurs finaux de l\'application (sans secrets).'],
+            ['name' => 'create_tenant_user', 'module' => 'Auth', 'access' => 'write', 'active' => $canManageAuth, 'description' => 'Créer un utilisateur final dans le module Auth natif (auth_users, mot de passe hashé bcrypt).'],
             ['name' => 'manage_tenant_user', 'module' => 'Auth', 'access' => 'destructive', 'active' => $canManageAuth, 'description' => 'Bloquer, débloquer ou supprimer un utilisateur tenant.'],
-            ['name' => 'list_storage_files', 'module' => 'Storage', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les fichiers stockés et consulter le quota.'],
-            ['name' => 'delete_storage_file', 'module' => 'Storage', 'access' => 'destructive', 'active' => $canWriteStorage, 'description' => 'Supprimer un fichier du stockage isolé.'],
+            ['name' => 'list_storage_files', 'module' => 'Storage', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les fichiers stockés, consulter le quota et les capacités d\'optimisation d\'images.'],
+            ['name' => 'get_image_transform_url', 'module' => 'Storage', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Générer une URL d\'image compressée/redimensionnée/recadrée côté serveur et ses snippets SDK (JS & Flutter).'],
+            ['name' => 'delete_storage_file', 'module' => 'Storage', 'access' => 'destructive', 'active' => $canWriteStorage, 'description' => 'Supprimer un fichier du stockage isolé (purge aussi son cache d\'images).'],
             ['name' => 'list_functions', 'module' => 'Functions', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lister les Web Functions (JS & PHP), leur runtime et leurs derniers logs.'],
             ['name' => 'get_function_code', 'module' => 'Functions', 'access' => 'read', 'active' => $settings['enabled'], 'description' => 'Lire le runtime, le code source (JS/PHP) et l\'historique d\'une fonction.'],
             ['name' => 'upsert_function', 'module' => 'Functions', 'access' => 'destructive', 'active' => $canManageFunctions, 'description' => 'Créer ou mettre à jour une Web Function JS ou PHP (validée sandbox).'],
@@ -271,6 +281,13 @@ class ZenbaseAppServer extends Server
                 'is_template' => false,
                 'description' => 'Guide officiel des Règles de Sécurité de Base de Données (RLS) : syntaxe AST, variables auth/doc/input/changed, pushdown SQLite JSON1, 5 presets et Realtime.',
                 'usage_example' => '« Lis zenbase://docs/database-rules et sécurise la collection orders en mode propriétaire uniquement. »',
+            ],
+            [
+                'uri' => 'zenbase://docs/image-optimization',
+                'mime_type' => 'text/markdown',
+                'is_template' => false,
+                'description' => 'Guide officiel de l’Optimisation & Transformation d’Images côté serveur : paramètres URL (w, h, scale, dpr, fit, q, format), cache disque, compression à l’upload et méthodes SDK (JS/TS & Flutter).',
+                'usage_example' => '« Lis zenbase://docs/image-optimization et ajoute des miniatures WebP responsives avec zb.storage.getImageUrl et getImageSrcSet. »',
             ],
         ];
     }

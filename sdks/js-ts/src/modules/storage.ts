@@ -1,9 +1,11 @@
 import type { HttpClient } from '../core/http-client.js';
 import type {
     ZenbaseBatchDeleteResult,
+    ZenbaseImageTransformOptions,
     ZenbaseResponse,
     ZenbaseStorageUsage,
     ZenbaseStoredFile,
+    ZenbaseUploadOptimizeOptions,
     ZenbaseUploadResult,
 } from '../types/index.js';
 
@@ -13,11 +15,17 @@ export class StorageModule {
     /**
      * Upload un fichier vers l'espace de stockage isolé de l'application.
      * Compatible navigateur (`File`, `Blob`) et Node.js (`Buffer`, `Uint8Array`, `string`).
+     * Passez `optimize: true` ou un objet d'options pour compresser/redimensionner une image côté serveur dès l'upload.
      */
     public async upload(
         path: string,
         file: Blob | File | Uint8Array | string,
-        options: { folder?: string; filename?: string; mimeType?: string } = {},
+        options: {
+            folder?: string;
+            filename?: string;
+            mimeType?: string;
+            optimize?: boolean | ZenbaseUploadOptimizeOptions;
+        } = {},
     ): Promise<ZenbaseUploadResult> {
         const formData = new FormData();
         const inferredName = options.filename ?? (path.split('/').pop() || 'upload.bin');
@@ -41,6 +49,33 @@ export class StorageModule {
 
         if (options.folder) {
             formData.append('folder', options.folder);
+        }
+
+        if (options.optimize) {
+            formData.append('optimize', '1');
+            if (typeof options.optimize === 'object') {
+                const opt = options.optimize;
+                const targetWidth = opt.width ?? opt.maxWidth;
+                const targetHeight = opt.height ?? opt.maxHeight;
+                if (typeof targetWidth === 'number' && targetWidth > 0) {
+                    formData.append('width', String(Math.round(targetWidth)));
+                }
+                if (typeof targetHeight === 'number' && targetHeight > 0) {
+                    formData.append('height', String(Math.round(targetHeight)));
+                }
+                if (typeof opt.scale === 'number' && opt.scale > 0) {
+                    formData.append('scale', String(opt.scale));
+                }
+                if (opt.fit) {
+                    formData.append('fit', opt.fit);
+                }
+                if (typeof opt.quality === 'number') {
+                    formData.append('quality', String(Math.round(opt.quality)));
+                }
+                if (opt.format) {
+                    formData.append('format', opt.format);
+                }
+            }
         }
 
         const response = await this.http.uploadMultipart<ZenbaseStoredFile>(
@@ -99,6 +134,83 @@ export class StorageModule {
         }
 
         return `${origin}/storage/files/${encodeURIComponent(clean)}`;
+    }
+
+    /**
+     * Construit l'URL d'une image optimisée/redimensionnée/recadrée côté serveur Zenbase.
+     * Utilisable directement dans `<img src={...} />` ou `background-image`.
+     */
+    public getImageUrl(
+        fileIdOrPath: string,
+        options: ZenbaseImageTransformOptions = {},
+    ): string {
+        const base = this.getPublicUrl(fileIdOrPath);
+        const params = new URLSearchParams();
+
+        if (typeof options.width === 'number' && options.width > 0) {
+            params.set('w', String(Math.round(options.width)));
+        }
+        if (typeof options.height === 'number' && options.height > 0) {
+            params.set('h', String(Math.round(options.height)));
+        }
+        if (typeof options.scale === 'number' && options.scale > 0 && options.scale < 1) {
+            params.set('scale', String(Number(options.scale.toFixed(2))));
+        }
+        if (typeof options.dpr === 'number' && options.dpr > 1) {
+            params.set('dpr', String(Number(options.dpr.toFixed(2))));
+        }
+        if (options.fit && options.fit !== 'inside') {
+            params.set('fit', options.fit);
+        }
+        if (typeof options.quality === 'number') {
+            params.set('q', String(Math.max(10, Math.min(95, Math.round(options.quality)))));
+        }
+        if (options.format && options.format !== 'original') {
+            params.set('format', options.format);
+        }
+        if (options.download) {
+            params.set('download', '1');
+        }
+
+        const qs = params.toString();
+        if (!qs) {
+            return base;
+        }
+
+        return base.includes('?') ? `${base}&${qs}` : `${base}?${qs}`;
+    }
+
+    /**
+     * Génère un attribut HTML `srcSet` responsive prêt à l'emploi pour `<img srcSet={...} />`.
+     */
+    public getImageSrcSet(
+        fileIdOrPath: string,
+        widths: number[] = [320, 640, 960, 1280],
+        options: Omit<ZenbaseImageTransformOptions, 'width' | 'scale' | 'download'> = {},
+    ): string {
+        const cleanWidths = Array.from(
+            new Set(
+                widths
+                    .filter((w) => Number.isFinite(w) && w >= 16)
+                    .map((w) => Math.round(w)),
+            ),
+        ).sort((a, b) => a - b);
+
+        return cleanWidths
+            .map((w) => `${this.getImageUrl(fileIdOrPath, { ...options, width: w })} ${w}w`)
+            .join(', ');
+    }
+
+    /**
+     * Télécharge une image déjà compressée / recadrée par le serveur sous forme de `Blob`.
+     */
+    public async downloadImage(
+        fileIdOrPath: string,
+        options: ZenbaseImageTransformOptions = {},
+    ): Promise<ZenbaseResponse<Blob>> {
+        return this.http.downloadBlob(
+            this.getImageUrl(fileIdOrPath, { ...options, download: true }),
+        );
     }
 
     /**

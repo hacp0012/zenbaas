@@ -7,6 +7,8 @@ use App\Models\AppFile;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Modules\Storage\Exceptions\StorageQuotaExceededException;
+use App\Modules\Storage\Images\ImageTransformOptions;
+use App\Modules\Storage\Images\ImageTransformService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -14,6 +16,8 @@ use Illuminate\Support\Str;
 
 class StorageManagerService
 {
+    public function __construct(public ImageTransformService $imageTransformer) {}
+
     /**
      * Ensure that the application owner has enough remaining storage quota for incoming bytes.
      *
@@ -131,35 +135,62 @@ class StorageManagerService
         ?string $customPath = null,
         ?string $folder = null,
         string $disk = 'public',
+        ?ImageTransformOptions $optimizeOptions = null,
     ): AppFile {
-        $this->ensureStorageQuotaAvailable($app, (int) $file->getSize());
-
         $normalizedFolder = $this->normalizeFolder($folder, $customPath);
         $originalName = $file->getClientOriginalName();
+        $mimeType = $file->getClientMimeType() ?: ($file->getMimeType() ?: 'application/octet-stream');
+
+        $optimized = null;
+        if ($optimizeOptions !== null && $this->imageTransformer->isTransformableMime($mimeType)) {
+            $realPath = $file->getRealPath();
+            $rawBytes = is_string($realPath) && is_file($realPath) ? file_get_contents($realPath) : false;
+
+            if (is_string($rawBytes) && $rawBytes !== '') {
+                $optimized = $this->imageTransformer->optimizeUploadBytes($rawBytes, $mimeType, $optimizeOptions);
+            }
+        }
+
+        $finalSize = $optimized !== null ? strlen($optimized['bytes']) : (int) $file->getSize();
+        $this->ensureStorageQuotaAvailable($app, $finalSize);
 
         if ($customPath !== null && trim($customPath) !== '') {
             $cleanRelative = ltrim(str_replace('\\', '/', $customPath), '/');
             $cleanRelative = str_replace('..', '', $cleanRelative);
             $targetFilename = basename($cleanRelative);
         } else {
-            $extension = $file->getClientOriginalExtension();
+            $extension = $optimized !== null ? $optimized['extension'] : $file->getClientOriginalExtension();
             $base = Str::slug(pathinfo($originalName, PATHINFO_FILENAME)) ?: 'file';
             $targetFilename = $base.'-'.Str::lower(Str::random(8)).($extension ? '.'.$extension : '');
+        }
+
+        if ($optimized !== null) {
+            $baseWithoutExt = pathinfo($targetFilename, PATHINFO_FILENAME) ?: 'image';
+            $targetFilename = $baseWithoutExt.'.'.$optimized['extension'];
+
+            $origBase = pathinfo($originalName, PATHINFO_FILENAME) ?: 'image';
+            $originalName = $origBase.'.'.$optimized['extension'];
+            $mimeType = $optimized['mime_type'];
         }
 
         $folderSegment = trim($normalizedFolder, '/');
         $tenantDir = 'tenants/'.$app->id.($folderSegment !== '' ? '/'.$folderSegment : '');
 
-        $storedPath = $file->storeAs($tenantDir, $targetFilename, ['disk' => $disk]);
+        if ($optimized !== null) {
+            $storedPath = $tenantDir.'/'.$targetFilename;
+            Storage::disk($disk)->put($storedPath, $optimized['bytes']);
+        } else {
+            $storedPath = (string) $file->storeAs($tenantDir, $targetFilename, ['disk' => $disk]);
+        }
 
         return AppFile::query()->create([
             'app_id' => $app->id,
             'disk' => $disk,
             'folder' => $normalizedFolder,
-            'path' => (string) $storedPath,
+            'path' => $storedPath,
             'original_name' => $originalName,
-            'size' => (int) $file->getSize(),
-            'mime_type' => $file->getClientMimeType() ?: ($file->getMimeType() ?: 'application/octet-stream'),
+            'size' => $finalSize,
+            'mime_type' => $mimeType,
         ]);
     }
 
@@ -229,6 +260,7 @@ class StorageManagerService
         }
 
         Storage::disk($file->disk ?: 'public')->delete($file->path);
+        $this->imageTransformer->purgeFileCache($file);
         $file->delete();
 
         return true;
@@ -240,6 +272,7 @@ class StorageManagerService
     public function deleteAllForApp(App $app, string $disk = 'public'): void
     {
         Storage::disk($disk)->deleteDirectory('tenants/'.$app->id);
+        $this->imageTransformer->purgeAppCache($app);
         $app->files()->delete();
     }
 

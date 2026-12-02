@@ -167,11 +167,24 @@ export interface ZenbaseUploadedFile {
     size: number;
 }
 
+export interface ZenbaseImageTransformOptions {
+    width?: number;
+    height?: number;
+    scale?: number;
+    dpr?: number;
+    fit?: 'inside' | 'cover' | 'contain' | 'fill';
+    quality?: number;
+    format?: 'auto' | 'webp' | 'jpeg' | 'png' | 'original';
+    download?: boolean;
+}
+
 export interface ZenbaseStorageContext {
     upload(path: string, contents: string, mimeType?: string): Promise<ZenbaseUploadedFile>;
     put(path: string, contents: string, mimeType?: string): Promise<ZenbaseUploadedFile>;
     list(folder?: string | null): Promise<Array<Record<string, unknown>>>;
     delete(fileIdOrPath: string): Promise<boolean>;
+    /** Construit une URL d'image optimisée/redimensionnée/recadrée côté serveur Zenbase. */
+    getImageUrl(fileIdOrPath: string, options?: ZenbaseImageTransformOptions): Promise<string>;
 }
 
 export interface ZenbaseMailOptions {

@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\App;
 use App\Models\AppFile;
 use App\Modules\Storage\Exceptions\StorageQuotaExceededException;
+use App\Modules\Storage\Images\ImageTransformOptions;
+use App\Modules\Storage\Images\ImageTransformService;
 use App\Modules\Storage\Services\StorageManagerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,10 +19,13 @@ class AppStorageController extends Controller
 {
     use AuthorizesAppOwnership;
 
-    public function __construct(public StorageManagerService $storageManager) {}
+    public function __construct(
+        public StorageManagerService $storageManager,
+        public ImageTransformService $imageTransformer,
+    ) {}
 
     /**
-     * Serve or download a stored application file without requiring a public/storage OS symlink.
+     * Serve or download a stored application file (with optional on-demand image transformation & caching).
      */
     public function serve(Request $request, AppFile $file): SymfonyResponse
     {
@@ -32,6 +37,57 @@ class AppStorageController extends Controller
 
         $mimeType = $file->mime_type ?: 'application/octet-stream';
         $filename = $file->original_name ?: basename($file->path);
+
+        if (ImageTransformOptions::hasTransformQuery($request)) {
+            $app = $file->app;
+            $appSettings = $app instanceof App ? $app->storageImageSettings() : App::defaultStorageImageSettings();
+            $options = ImageTransformOptions::fromRequest(
+                $request,
+                $appSettings['max_dimension'],
+                $appSettings['default_quality'],
+                $appSettings['default_format'],
+            );
+
+            $transformed = $this->imageTransformer->transformOrFallback(
+                $file,
+                $options,
+                (string) $request->header('Accept', ''),
+                $request->ip(),
+            );
+
+            $isCachedHitOrMiss = in_array($transformed['status'], ['hit', 'miss'], true);
+            $headers = [
+                'Content-Type' => $transformed['mime_type'],
+                'Cache-Control' => $isCachedHitOrMiss
+                    ? 'public, max-age=31536000, immutable'
+                    : 'public, max-age=3600',
+                'ETag' => $transformed['etag'],
+                'X-Zenbase-Image-Transform' => $transformed['status'],
+            ];
+
+            if ($transformed['vary_accept']) {
+                $headers['Vary'] = 'Accept';
+            }
+
+            $ifNoneMatch = trim((string) $request->header('If-None-Match', ''));
+            if ($ifNoneMatch !== '' && $ifNoneMatch === $transformed['etag']) {
+                return response('', 304, $headers);
+            }
+
+            $downloadName = $filename;
+            if ($isCachedHitOrMiss) {
+                $baseName = pathinfo($filename, PATHINFO_FILENAME) ?: 'image';
+                $downloadName = "{$baseName}.{$transformed['extension']}";
+            }
+
+            $targetDisk = Storage::disk($transformed['disk']);
+
+            if ($request->boolean('download')) {
+                return $targetDisk->download($transformed['path'], $downloadName, $headers);
+            }
+
+            return $targetDisk->response($transformed['path'], $downloadName, $headers);
+        }
 
         if ($request->boolean('download')) {
             return $disk->download($file->path, $filename, [
@@ -46,7 +102,7 @@ class AppStorageController extends Controller
     }
 
     /**
-     * Fallback handler for direct `/storage/tenants/{path}` URLs.
+     * Fallback handler for direct `/storage/tenants/{path}` URLs (also supports image transform query params).
      */
     public function serveByTenantPath(Request $request, string $path): SymfonyResponse
     {
@@ -55,6 +111,13 @@ class AppStorageController extends Controller
 
         if (! $disk->exists($cleanPath)) {
             abort(404, 'Fichier introuvable.');
+        }
+
+        if (ImageTransformOptions::hasTransformQuery($request)) {
+            $appFile = AppFile::query()->where('path', $cleanPath)->first();
+            if ($appFile instanceof AppFile) {
+                return $this->serve($request, $appFile);
+            }
         }
 
         if ($request->boolean('download')) {
@@ -85,7 +148,10 @@ class AppStorageController extends Controller
 
         try {
             if ($request->hasFile('files')) {
-                $uploadedFiles = $request->file('files');
+                $rawUploadedFiles = $request->file('files');
+                $uploadedFiles = is_array($rawUploadedFiles)
+                    ? $rawUploadedFiles
+                    : ($rawUploadedFiles !== null ? [$rawUploadedFiles] : []);
                 $totalIncomingBytes = 0;
                 foreach ($uploadedFiles as $uploadedFile) {
                     $totalIncomingBytes += (int) $uploadedFile->getSize();
@@ -156,5 +222,23 @@ class AppStorageController extends Controller
         }
 
         return back()->with('success', "{$deleted} fichier(s) supprimé(s) du stockage.");
+    }
+
+    /**
+     * Purge all cached image transformation variants for the given application.
+     */
+    public function purgeImageCache(Request $request, App $app): RedirectResponse
+    {
+        $this->ensureAppOwnership($request, $app);
+
+        $result = $this->imageTransformer->purgeAppCache($app);
+        $freed = $this->storageManager->formatBytes($result['bytes_freed']);
+
+        return back()->with(
+            'success',
+            $result['files_removed'] > 0
+                ? "Cache d'images vidé : {$result['files_removed']} variante(s) supprimée(s) ({$freed} libérés)."
+                : "Le cache d'images de cette application est déjà vide."
+        );
     }
 }

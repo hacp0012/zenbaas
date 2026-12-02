@@ -445,6 +445,11 @@ class ClientAppController extends Controller
                 'images_count' => $imagesCount,
             ],
             'storageQuota' => $this->storageManager->getStorageUsageSummary($app),
+            'imageOptimization' => [
+                'capabilities' => $this->storageManager->imageTransformer->capabilities(),
+                'settings' => $app->storageImageSettings(),
+                'cache' => $this->storageManager->imageTransformer->getAppCacheStats($app),
+            ],
             'storageFilters' => [
                 'search' => $search,
                 'folder' => $folder,

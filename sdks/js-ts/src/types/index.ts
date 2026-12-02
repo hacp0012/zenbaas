@@ -227,6 +227,40 @@ export interface ZenbaseBatchDeleteResult {
     failed: Array<{ file: string; error: string }>;
 }
 
+export type ZenbaseImageFit = 'inside' | 'cover' | 'contain' | 'fill';
+
+export type ZenbaseImageFormat = 'auto' | 'webp' | 'jpeg' | 'png' | 'original';
+
+export interface ZenbaseImageTransformOptions {
+    /** Largeur cible en pixels (16 à 2048). */
+    width?: number;
+    /** Hauteur cible en pixels (16 à 2048). */
+    height?: number;
+    /** Facteur d'échelle relatif à la résolution originale (ex: 0.5 pour 50%, entre 0.1 et 1.0). */
+    scale?: number;
+    /** Multiplicateur de densité d'écran Retina (1 à 3). */
+    dpr?: number;
+    /** Mode de redimensionnement / recadrage (`inside`, `cover`, `contain`, `fill`). */
+    fit?: ZenbaseImageFit;
+    /** Qualité de compression (10 à 95, défaut serveur: 80). */
+    quality?: number;
+    /** Format de sortie (`auto` négocie WebP selon le navigateur, ou `webp` / `jpeg` / `png` / `original`). */
+    format?: ZenbaseImageFormat;
+    /** Force le téléchargement en pièce jointe (`?download=1`). */
+    download?: boolean;
+}
+
+export interface ZenbaseUploadOptimizeOptions {
+    width?: number;
+    maxWidth?: number;
+    height?: number;
+    maxHeight?: number;
+    scale?: number;
+    fit?: ZenbaseImageFit;
+    quality?: number;
+    format?: ZenbaseImageFormat;
+}
+
 export type ZenbaseFunctionRuntime = 'js' | 'php';
 
 export interface ZenbaseFunctionSummary {

@@ -426,6 +426,11 @@ function buildContext(): Record<string, unknown> {
                 callRpc('storage', 'list', { folder }),
             delete: (fileIdOrPath: string) =>
                 callRpc('storage', 'delete', { file_id_or_path: String(fileIdOrPath) }),
+            getImageUrl: (fileIdOrPath: string, options: Record<string, unknown> = {}) =>
+                callRpc('storage', 'getImageUrl', {
+                    file_id_or_path: String(fileIdOrPath),
+                    options: options && typeof options === 'object' ? options : {},
+                }),
         }),
         mail: Object.freeze({
             send: (options: Record<string, unknown>) =>

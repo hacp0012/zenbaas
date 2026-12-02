@@ -163,3 +163,145 @@ class ZenbaseBatchDeleteResult {
     required this.failed,
   });
 }
+
+/// Resize / cropping mode for Zenbase server-side image transformations.
+enum ZenbaseImageFit {
+  /// Preserves aspect ratio inside the bounding box without cropping or upscaling (default).
+  inside('inside'),
+
+  /// Crops centered to fill exact `width x height` dimensions.
+  cover('cover'),
+
+  /// Fits entirely inside `width x height` while keeping exact canvas dimensions.
+  contain('contain'),
+
+  /// Stretches to exact `width x height` dimensions.
+  fill('fill');
+
+  /// Wire parameter value sent to Zenbase.
+  final String value;
+
+  const ZenbaseImageFit(this.value);
+}
+
+/// Output image format for Zenbase server-side image transformations.
+enum ZenbaseImageFormat {
+  /// Automatically negotiates WebP when supported by the client/server.
+  auto('auto'),
+
+  /// WebP output format.
+  webp('webp'),
+
+  /// Progressive JPEG output format.
+  jpeg('jpeg'),
+
+  /// Lossless PNG output format.
+  png('png'),
+
+  /// Keep the original source format.
+  original('original');
+
+  /// Wire parameter value sent to Zenbase.
+  final String value;
+
+  const ZenbaseImageFormat(this.value);
+}
+
+/// Server-side image compression, scaling, resizing, and cropping options.
+class ZenbaseImageOptions {
+  /// Target width in pixels (16..2048).
+  final int? width;
+
+  /// Target height in pixels (16..2048).
+  final int? height;
+
+  /// Relative scale factor applied to original resolution (0.1..1.0, e.g. `0.5` = 50%).
+  final double? scale;
+
+  /// Device pixel ratio multiplier (1.0..3.0).
+  final double? dpr;
+
+  /// Resize / cropping strategy.
+  final ZenbaseImageFit? fit;
+
+  /// Compression quality (10..95, server default: 80).
+  final int? quality;
+
+  /// Output image format.
+  final ZenbaseImageFormat? format;
+
+  /// Whether to force attachment download (`?download=1`).
+  final bool download;
+
+  /// Creates a [ZenbaseImageOptions] configuration.
+  const ZenbaseImageOptions({
+    this.width,
+    this.height,
+    this.scale,
+    this.dpr,
+    this.fit,
+    this.quality,
+    this.format,
+    this.download = false,
+  });
+
+  /// Converts options into canonical query parameters for `/storage/files/{id}`.
+  Map<String, String> toQueryParameters() {
+    final params = <String, String>{};
+
+    if (width != null && width! > 0) {
+      params['w'] = width!.toString();
+    }
+    if (height != null && height! > 0) {
+      params['h'] = height!.toString();
+    }
+    if (scale != null && scale! > 0 && scale! < 1.0) {
+      params['scale'] = double.parse(scale!.toStringAsFixed(2)).toString();
+    }
+    if (dpr != null && dpr! > 1.0) {
+      params['dpr'] = double.parse(dpr!.toStringAsFixed(2)).toString();
+    }
+    if (fit != null && fit != ZenbaseImageFit.inside) {
+      params['fit'] = fit!.value;
+    }
+    if (quality != null) {
+      final clamped = quality! < 10 ? 10 : (quality! > 95 ? 95 : quality!);
+      params['q'] = clamped.toString();
+    }
+    if (format != null && format != ZenbaseImageFormat.original) {
+      params['format'] = format!.value;
+    }
+    if (download) {
+      params['download'] = '1';
+    }
+
+    return params;
+  }
+
+  /// Converts options into multipart form fields for upload-time optimization.
+  Map<String, String> toUploadFields() {
+    final fields = <String, String>{'optimize': '1'};
+
+    if (width != null && width! > 0) {
+      fields['width'] = width!.toString();
+    }
+    if (height != null && height! > 0) {
+      fields['height'] = height!.toString();
+    }
+    if (scale != null && scale! > 0 && scale! <= 1.0) {
+      fields['scale'] = double.parse(scale!.toStringAsFixed(2)).toString();
+    }
+    if (fit != null) {
+      fields['fit'] = fit!.value;
+    }
+    if (quality != null) {
+      final clamped = quality! < 10 ? 10 : (quality! > 95 ? 95 : quality!);
+      fields['quality'] = clamped.toString();
+    }
+    if (format != null) {
+      fields['format'] = format!.value;
+    }
+
+    return fields;
+  }
+}

@@ -123,6 +123,7 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
         Route::post('apps/{app}/files', [AppStorageController::class, 'store'])->name('apps.files.store');
         Route::delete('apps/{app}/files-batch', [AppStorageController::class, 'destroyBatch'])->name('apps.files.destroy_batch');
         Route::delete('apps/{app}/files/{file}', [AppStorageController::class, 'destroy'])->name('apps.files.destroy');
+        Route::post('apps/{app}/storage/image-cache/purge', [AppStorageController::class, 'purgeImageCache'])->name('apps.storage.image_cache.purge');
 
         Route::post('apps/{app}/functions', [AppFunctionController::class, 'store'])->name('apps.functions.store');
         Route::post('apps/{app}/functions/upload', [AppFunctionController::class, 'upload'])->name('apps.functions.upload');

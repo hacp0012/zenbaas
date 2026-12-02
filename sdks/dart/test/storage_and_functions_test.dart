@@ -149,6 +149,97 @@ void main() {
       await zb.dispose();
     });
 
+    test('builds optimized image URLs, downloads compressed images, and sends upload optimize fields', () async {
+      final mockClient = MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path == '/api/v1/storage/upload') {
+          expect(request.body, contains('name="optimize"'));
+          expect(request.body, contains('name="width"'));
+          expect(request.body, contains('1200'));
+          return http.Response(
+            jsonEncode({
+              'url': 'https://api.zenbase.test/storage/files/img-1/photo.webp',
+              'data': {
+                'id': 'img-1',
+                'url': 'https://api.zenbase.test/storage/files/img-1/photo.webp',
+                'path': 'tenants/app-1/photos/photo.webp',
+                'folder': '/photos',
+                'original_name': 'photo.webp',
+                'size': 200,
+                'mime_type': 'image/webp',
+              },
+              'error': null,
+            }),
+            201,
+          );
+        }
+
+        if (request.method == 'GET' &&
+            request.url.path == '/storage/files/img-1' &&
+            request.url.queryParameters['w'] == '300' &&
+            request.url.queryParameters['fit'] == 'cover' &&
+            request.url.queryParameters['download'] == '1') {
+          return http.Response.bytes(utf8.encode('WEBP-BYTES'), 200);
+        }
+
+        return http.Response(
+            jsonEncode({'data': null, 'error': 'Unhandled'}), 500);
+      });
+
+      final zb = Zenbase(
+        ZenbaseConfig(
+          endpoint: 'https://api.zenbase.test',
+          apiKey: 'zb_pub_key',
+          httpClient: mockClient,
+        ),
+      );
+
+      final thumbUrl = zb.storage.getImageUrl(
+        'img-1',
+        width: 300,
+        height: 300,
+        fit: ZenbaseImageFit.cover,
+        quality: 80,
+        format: ZenbaseImageFormat.webp,
+      );
+      expect(
+        thumbUrl,
+        equals(
+          'https://api.zenbase.test/storage/files/img-1?w=300&h=300&fit=cover&q=80&format=webp',
+        ),
+      );
+
+      final scaledUrl = zb.storage.getImageUrl('img-1', scale: 0.5);
+      expect(
+        scaledUrl,
+        equals('https://api.zenbase.test/storage/files/img-1?scale=0.5'),
+      );
+
+      final downloaded = await zb.storage.downloadImage(
+        'img-1',
+        width: 300,
+        height: 300,
+        fit: ZenbaseImageFit.cover,
+        format: ZenbaseImageFormat.webp,
+      );
+      expect(utf8.decode(downloaded.requireData()), equals('WEBP-BYTES'));
+
+      final uploaded = await zb.storage.uploadBytes(
+        path: 'photos/raw.jpg',
+        bytes: utf8.encode('RAW-IMAGE'),
+        mimeType: 'image/jpeg',
+        optimize: const ZenbaseImageOptions(
+          width: 1200,
+          quality: 80,
+          format: ZenbaseImageFormat.webp,
+        ),
+      );
+      expect(uploaded.isSuccess, isTrue);
+      expect(uploaded.data?.mimeType, equals('image/webp'));
+
+      await zb.dispose();
+    });
+
     test('surfaces HTTP 413 quota exceeded errors cleanly', () async {
       final mockClient = MockClient((request) async {
         return http.Response(

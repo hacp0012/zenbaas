@@ -5,6 +5,7 @@ namespace App\Modules\Storage\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\App;
 use App\Modules\Storage\Exceptions\StorageQuotaExceededException;
+use App\Modules\Storage\Images\ImageTransformOptions;
 use App\Modules\Storage\Services\StorageManagerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -53,10 +54,32 @@ class StorageApiController extends Controller
             'file' => ['required', 'file', 'max:20480'],
             'path' => ['nullable', 'string', 'max:255'],
             'folder' => ['nullable', 'string', 'max:255'],
+            'optimize' => ['nullable', 'boolean'],
+            'width' => ['nullable', 'integer', 'min:16', 'max:4096'],
+            'max_width' => ['nullable', 'integer', 'min:16', 'max:4096'],
+            'height' => ['nullable', 'integer', 'min:16', 'max:4096'],
+            'max_height' => ['nullable', 'integer', 'min:16', 'max:4096'],
+            'scale' => ['nullable', 'numeric', 'min:0.1', 'max:1'],
+            'fit' => ['nullable', 'string', 'in:inside,cover,contain,fill,scale'],
+            'quality' => ['nullable', 'integer', 'min:10', 'max:95'],
+            'format' => ['nullable', 'string', 'in:auto,webp,jpeg,jpg,png,original'],
         ]);
 
         /** @var App $app */
         $app = $request->attributes->get('current_app');
+
+        $optimizeOptions = null;
+        if ($request->boolean('optimize')) {
+            $appSettings = $app->storageImageSettings();
+            $optimizeOptions = ImageTransformOptions::fromArray([
+                'width' => $request->input('width', $request->input('max_width')),
+                'height' => $request->input('height', $request->input('max_height')),
+                'scale' => $request->input('scale'),
+                'fit' => $request->input('fit', ImageTransformOptions::FIT_INSIDE),
+                'quality' => $request->input('quality', $appSettings['default_quality']),
+                'format' => $request->input('format', $appSettings['default_format']),
+            ], $appSettings['max_dimension'], $appSettings['default_quality'], $appSettings['default_format']);
+        }
 
         try {
             $appFile = $this->storageManager->upload(
@@ -64,6 +87,8 @@ class StorageApiController extends Controller
                 $request->file('file'),
                 $request->string('path')->toString() ?: null,
                 $request->string('folder')->toString() ?: null,
+                'public',
+                $optimizeOptions,
             );
         } catch (StorageQuotaExceededException $e) {
             return response()->json([

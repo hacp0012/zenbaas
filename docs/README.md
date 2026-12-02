@@ -17,6 +17,7 @@ L'architecture documentaire de Zenbase est organisée de manière décentralisé
 | **Web Functions (PHP 8.5 Serverless)** | `docs/web-functions-php.md` | [Guide Web Functions PHP & Stubs `.php`](./web-functions-php.md) — Anatomie d'une closure PHP, référence `$event` / `$context`, sécurité du sandbox lexical et autocomplétion locale avec `zenbase-stubs.php`. |
 | **Serveur MCP (Agents IA)** | `docs/mcp-server.md` | [Guide du Serveur MCP](./mcp-server.md) — Connexion Streamable HTTP (`POST /mcp`) pour Cursor, Claude Code, VS Code et Antigravity, permissions granulaires, catalogue des tools, resources et prompts guidés. |
 | **Notifications Push (Zenbase Push)** | `docs/push-notifications.md` | [Guide complet Zenbase Push](./push-notifications.md) — Service push 100 % souverain façon FCM : clé serveur dédiée `zb_push_key_`, Web Push VAPID (`zenbase-sw.js`), Store & Forward WS/SSE, passerelle UnifiedPush et `$context->push`. |
+| **Optimisation d'Images (Storage)** | `docs/image-optimization.md` | [Guide Optimisation d'Images Serveur](./image-optimization.md) — Compression, redimensionnement (`w`/`h`), mise à l'échelle (`scale`), recadrage (`fit`), négociation WebP (`format=auto`), cache disque immutable, compression à l'upload et helpers SDK (JS/TS & Flutter). |
 
 ---
 

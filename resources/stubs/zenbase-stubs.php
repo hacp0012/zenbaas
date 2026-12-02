@@ -115,6 +115,25 @@ class StorageManager
     {
         return true;
     }
+
+    /**
+     * Construit une URL d'image compressée/redimensionnée/recadrée côté serveur Zenbase.
+     *
+     * @param  array{
+     *     width?: int,
+     *     height?: int,
+     *     scale?: float,
+     *     dpr?: float,
+     *     fit?: 'inside'|'cover'|'contain'|'fill',
+     *     quality?: int,
+     *     format?: 'auto'|'webp'|'jpeg'|'png'|'original',
+     *     download?: bool
+     * }  $options
+     */
+    public function getImageUrl(string $fileIdOrPath, array $options = []): string
+    {
+        return '';
+    }
 }
 
 class AuthContext

@@ -178,6 +178,58 @@ class App extends Model
     }
 
     /**
+     * Return the default server-side image optimization settings for an application.
+     *
+     * @return array{
+     *     enabled: bool,
+     *     default_quality: int,
+     *     default_format: 'auto'|'webp'|'jpeg'|'png'|'original',
+     *     max_dimension: int
+     * }
+     */
+    public static function defaultStorageImageSettings(): array
+    {
+        return [
+            'enabled' => (bool) config('zenbase.images.enabled', true),
+            'default_quality' => (int) config('zenbase.images.default_quality', 80),
+            'default_format' => 'auto',
+            'max_dimension' => (int) config('zenbase.images.max_dimension', 2048),
+        ];
+    }
+
+    /**
+     * Return the normalized server-side image optimization settings for this application.
+     *
+     * @return array{
+     *     enabled: bool,
+     *     default_quality: int,
+     *     default_format: 'auto'|'webp'|'jpeg'|'png'|'original',
+     *     max_dimension: int
+     * }
+     */
+    public function storageImageSettings(): array
+    {
+        $defaults = self::defaultStorageImageSettings();
+        $configured = is_array($this->settings['storage_images'] ?? null)
+            ? $this->settings['storage_images']
+            : [];
+
+        $rawFormat = strtolower(trim((string) ($configured['default_format'] ?? $defaults['default_format'])));
+        $format = in_array($rawFormat, ['auto', 'webp', 'jpeg', 'png', 'original'], true)
+            ? $rawFormat
+            : $defaults['default_format'];
+
+        return [
+            'enabled' => array_key_exists('enabled', $configured)
+                ? (bool) $configured['enabled']
+                : $defaults['enabled'],
+            'default_quality' => max(10, min(95, (int) ($configured['default_quality'] ?? $defaults['default_quality']))),
+            'default_format' => $format,
+            'max_dimension' => max(64, min(4096, (int) ($configured['max_dimension'] ?? $defaults['max_dimension']))),
+        ];
+    }
+
+    /**
      * Return the default MCP configuration for an application.
      *
      * @return array{
