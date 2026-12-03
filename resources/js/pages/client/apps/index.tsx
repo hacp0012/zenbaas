@@ -20,6 +20,14 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { dashboard } from '@/routes';
@@ -45,6 +53,7 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
     const hasReachedQuota = apps.length >= maxApps;
 
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
+    const [createModalOpen, setCreateModalOpen] = useState(false);
 
     const form = useForm({
         name: '',
@@ -54,7 +63,10 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
     function handleCreateApp(e: FormEvent) {
         e.preventDefault();
         form.post('/dashboard/apps', {
-            onSuccess: () => form.reset(),
+            onSuccess: () => {
+                form.reset();
+                setCreateModalOpen(false);
+            },
         });
     }
 
@@ -116,99 +128,17 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
                                       ).toLocaleDateString('fr-FR')
                                     : 'Infini'}
                             </Badge>
+                            <Button
+                                type="button"
+                                className="cursor-pointer"
+                                onClick={() => setCreateModalOpen(true)}
+                            >
+                                <Plus className="mr-1.5 size-4" />
+                                Nouvelle application
+                            </Button>
                         </div>
                     )}
                 </div>
-
-                {!isAdmin && (
-                    <Card className="border-emerald-500/30">
-                        <CardHeader className="pb-3">
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <Plus className="size-4 text-emerald-600" />
-                                Créer une Nouvelle Application
-                            </CardTitle>
-                            <CardDescription>
-                                Provisionne instantanément un fichier SQLite
-                                isolé, deux clés d&apos;API (
-                                <code className="font-mono text-xs">
-                                    zb_pub_...
-                                </code>{' '}
-                                et{' '}
-                                <code className="font-mono text-xs">
-                                    zb_sec_...
-                                </code>
-                                ) et un espace de stockage dédié.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            {hasReachedQuota && (
-                                <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-                                    Vous avez atteint votre limite maximale
-                                    d&apos;applications autorisées (
-                                    {apps.length}/{maxApps}). Contactez
-                                    l&apos;administrateur pour augmenter votre
-                                    quota.
-                                </div>
-                            )}
-                            <form
-                                onSubmit={handleCreateApp}
-                                className="grid gap-4 md:grid-cols-12 md:items-end"
-                            >
-                                <div className="space-y-1.5 md:col-span-4">
-                                    <Label htmlFor="app-name">
-                                        Nom de l&apos;application
-                                    </Label>
-                                    <Input
-                                        id="app-name"
-                                        value={form.data.name}
-                                        onChange={(e) =>
-                                            form.setData('name', e.target.value)
-                                        }
-                                        placeholder="Ex: Mon SaaS E-Commerce"
-                                        disabled={hasReachedQuota}
-                                        required
-                                    />
-                                    {form.errors.name && (
-                                        <p className="text-xs text-red-500">
-                                            {form.errors.name}
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="space-y-1.5 md:col-span-6">
-                                    <Label htmlFor="app-description">
-                                        Description (optionnelle)
-                                    </Label>
-                                    <Input
-                                        id="app-description"
-                                        value={form.data.description}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'description',
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="Backend mobile Flutter & Web React..."
-                                        disabled={hasReachedQuota}
-                                    />
-                                </div>
-                                <div className="md:col-span-2">
-                                    <Button
-                                        type="submit"
-                                        className="w-full"
-                                        disabled={
-                                            form.processing || hasReachedQuota
-                                        }
-                                    >
-                                        <Plus className="mr-1.5 size-4" />
-                                        {form.processing
-                                            ? 'Création...'
-                                            : "Créer l'App"}
-                                    </Button>
-                                </div>
-                            </form>
-                        </CardContent>
-                    </Card>
-                )}
 
                 {apps.length === 0 ? (
                     <Card>
@@ -218,10 +148,20 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
                                 Aucune application pour le moment
                             </h3>
                             <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                                Utilisez le formulaire ci-dessus pour créer
-                                votre première application BaaS et obtenir vos
-                                clés d&apos;API pour le SDK.
+                                Créez votre première application BaaS pour
+                                provisionner votre base SQLite isolée et obtenir
+                                vos clés d&apos;API pour le SDK.
                             </p>
+                            {!isAdmin && (
+                                <Button
+                                    type="button"
+                                    className="mt-4 cursor-pointer"
+                                    onClick={() => setCreateModalOpen(true)}
+                                >
+                                    <Plus className="mr-1.5 size-4" />
+                                    Créer ma première application
+                                </Button>
+                            )}
                         </CardContent>
                     </Card>
                 ) : (
@@ -335,6 +275,126 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
                     </div>
                 )}
             </div>
+
+            {!isAdmin && (
+                <Dialog
+                    open={createModalOpen}
+                    onOpenChange={setCreateModalOpen}
+                >
+                    <DialogContent className="sm:max-w-2xl">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2 text-lg">
+                                <Plus className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                Créer une Nouvelle Application
+                            </DialogTitle>
+                            <DialogDescription>
+                                Provisionne instantanément un fichier SQLite
+                                isolé, deux clés d&apos;API (
+                                <code className="font-mono text-xs">
+                                    zb_pub_...
+                                </code>{' '}
+                                et{' '}
+                                <code className="font-mono text-xs">
+                                    zb_sec_...
+                                </code>
+                                ) et un espace de stockage dédié.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        {hasReachedQuota && (
+                            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                                Vous avez atteint votre limite maximale
+                                d&apos;applications autorisées ({apps.length}/
+                                {maxApps}). Contactez l&apos;administrateur pour
+                                augmenter votre quota.
+                            </div>
+                        )}
+
+                        <form onSubmit={handleCreateApp} className="space-y-4">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="app-name">
+                                    Nom de l&apos;application
+                                </Label>
+                                <Input
+                                    id="app-name"
+                                    value={form.data.name}
+                                    onChange={(e) =>
+                                        form.setData('name', e.target.value)
+                                    }
+                                    placeholder="Ex: Mon SaaS E-Commerce"
+                                    disabled={hasReachedQuota}
+                                    autoFocus
+                                    required
+                                />
+                                {form.errors.name && (
+                                    <p className="text-xs text-red-500">
+                                        {form.errors.name}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="app-description">
+                                    Description (optionnelle)
+                                </Label>
+                                <textarea
+                                    id="app-description"
+                                    rows={3}
+                                    value={form.data.description}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'description',
+                                            e.target.value,
+                                        )
+                                    }
+                                    placeholder="Backend mobile Flutter & Web React..."
+                                    disabled={hasReachedQuota}
+                                    className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                                />
+                                {form.errors.description && (
+                                    <p className="text-xs text-red-500">
+                                        {form.errors.description}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+                                <span className="flex items-center gap-1.5">
+                                    <Database className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                                    SQLite JSON1 · Auth · Storage · Web
+                                    Functions · Push
+                                </span>
+                                <span className="font-mono">
+                                    Quota : {apps.length} / {maxApps}
+                                </span>
+                            </div>
+
+                            <DialogFooter className="pt-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="cursor-pointer"
+                                    onClick={() => setCreateModalOpen(false)}
+                                >
+                                    Annuler
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    className="cursor-pointer"
+                                    disabled={
+                                        form.processing || hasReachedQuota
+                                    }
+                                >
+                                    <Plus className="mr-1.5 size-4" />
+                                    {form.processing
+                                        ? 'Création...'
+                                        : "Créer l'Application"}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </DialogContent>
+                </Dialog>
+            )}
         </>
     );
 }

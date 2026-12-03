@@ -52,6 +52,51 @@ test('passkeys middleware respects explicit allowed origins override', function 
     expect(config('passkeys.allowed_origins'))->toBe(['https://strict.zenbase.example']);
 });
 
+test('passkeys registration and login options expose bare zenbase.me rpID and strict https://zenbase.me origin', function () {
+    $user = User::factory()->create();
+
+    config()->set('fortify.passkeys.explicit_relying_party_id', true);
+    config()->set('fortify.passkeys.explicit_allowed_origins', true);
+    config()->set('passkeys.relying_party_id', 'https://Zenbase.me/');
+    config()->set('passkeys.allowed_origins', ['https://zenbase.me/']);
+
+    $registrationOptions = $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->withHeaders([
+            'X-Forwarded-Proto' => 'https',
+            'X-Forwarded-Host' => 'zenbase.me',
+            'Origin' => 'https://zenbase.me',
+        ])
+        ->getJson('https://zenbase.me/user/passkeys/options')
+        ->assertOk();
+
+    expect($registrationOptions->json('options.rp.id'))->toBe('zenbase.me');
+    expect(config('passkeys.relying_party_id'))->toBe('zenbase.me');
+    expect(config('passkeys.allowed_origins'))->toBe(['https://zenbase.me']);
+
+    $this->post('/logout');
+
+    $loginOptions = $this->withHeaders([
+        'X-Forwarded-Proto' => 'https',
+        'X-Forwarded-Host' => 'zenbase.me',
+        'Origin' => 'https://zenbase.me',
+    ])
+        ->getJson('https://zenbase.me/passkeys/login/options')
+        ->assertOk();
+
+    expect($loginOptions->json('options.rpId'))->toBe('zenbase.me');
+
+    $wellKnown = $this->withHeaders([
+        'X-Forwarded-Proto' => 'https',
+        'X-Forwarded-Host' => 'zenbase.me',
+    ])
+        ->getJson('http://zenbase.me/.well-known/passkey-endpoints')
+        ->assertOk();
+
+    expect($wellKnown->json('enroll'))->toBe('https://zenbase.me/settings/security');
+    expect($wellKnown->json('manage'))->toBe('https://zenbase.me/settings/security');
+});
+
 test('admin configures global and per-user simultaneous connections limits and app realtime enforces the ceiling', function () {
     $admin = User::factory()->admin()->create();
 

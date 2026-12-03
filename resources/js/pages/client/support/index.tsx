@@ -3,12 +3,13 @@ import {
     Bug,
     Check,
     Copy,
-    ExternalLink,
     Gauge,
     HelpCircle,
+    Inbox,
     Lightbulb,
     Mail,
     MessageSquare,
+    Plus,
     Send,
     Sparkles,
 } from 'lucide-react';
@@ -18,16 +19,10 @@ import {
     reply as replySupportMessage,
     store as storeSupportMessage,
 } from '@/actions/App/Http/Controllers/Dashboard/ClientSupportController';
+import { FloatingSidePanel } from '@/components/floating-side-panel';
 import { LiveStatusBadge } from '@/components/live-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -128,6 +123,7 @@ export default function ClientSupportIndex({
     supportEmail,
     apps,
     preselectedAppId,
+    stats,
     filters,
     messages,
     activeMessage,
@@ -135,18 +131,25 @@ export default function ClientSupportIndex({
     supportEmail: string | null;
     apps: Array<{ id: string; name: string }>;
     preselectedAppId: string;
+    stats: {
+        total: number;
+        unread: number;
+        open: number;
+        resolved: number;
+    };
     filters: { status: string };
     messages: SupportMessageListItem[];
     activeMessage: ActiveSupportMessage | null;
 }) {
     const [copiedEmail, setCopiedEmail] = useState(false);
     const [liveEnabled, setLiveEnabled] = useState(true);
+    const [composeOpen, setComposeOpen] = useState(Boolean(preselectedAppId));
 
     const liveSync = useLiveSync({
         enabled: liveEnabled,
         tokenUrl: '/dashboard/realtime/token',
         channels: ['broadcast:support'],
-        onlyProps: ['messages', 'activeMessage'],
+        onlyProps: ['messages', 'activeMessage', 'stats'],
         throttleMs: 400,
         fallbackPollMs: 15000,
     });
@@ -186,6 +189,7 @@ export default function ClientSupportIndex({
             preserveScroll: true,
             onSuccess: () => {
                 createForm.reset('subject', 'body');
+                setComposeOpen(false);
             },
         });
     }
@@ -220,409 +224,288 @@ export default function ClientSupportIndex({
         );
     }
 
+    const kpis = [
+        {
+            label: 'Total messages',
+            value: stats.total,
+            accent: 'text-foreground',
+        },
+        {
+            label: 'Réponses non lues',
+            value: stats.unread,
+            accent:
+                stats.unread > 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-foreground',
+        },
+        {
+            label: 'Ouverts / En cours',
+            value: stats.open,
+            accent: 'text-foreground',
+        },
+        {
+            label: 'Résolus / Fermés',
+            value: stats.resolved,
+            accent: 'text-foreground',
+        },
+    ];
+
     return (
         <>
             <Head title="Support & Messagerie — Espace Développeur Zenbase" />
-            <div className="flex flex-1 flex-col gap-6 p-6">
-                {/* Header */}
-                <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-1 flex-col gap-5 p-6">
+                {/* Header + Sober Support Email + Primary Compose Action */}
+                <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
-                        <span className="text-xs font-semibold tracking-wider text-emerald-600 uppercase dark:text-emerald-400">
-                            Support Client &amp; Messagerie Interne
-                        </span>
-                        <h1 className="mt-1 text-2xl font-bold tracking-tight">
-                            Contacter l&apos;administrateur &amp; le support
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-semibold tracking-wider text-emerald-600 uppercase dark:text-emerald-400">
+                                Support Client &amp; Messagerie Interne
+                            </span>
+                            <LiveStatusBadge
+                                enabled={liveEnabled}
+                                status={liveSync.status}
+                                lastUpdatedAt={liveSync.lastUpdatedAt}
+                                isReloading={liveSync.isReloading}
+                                onToggle={() => setLiveEnabled((prev) => !prev)}
+                            />
+                        </div>
+                        <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold tracking-tight">
+                            <Inbox className="size-6 text-emerald-600 dark:text-emerald-400" />
+                            Support &amp; Messages
                         </h1>
                         <p className="text-sm text-muted-foreground">
-                            Proposez de nouvelles fonctionnalités, signalez un
-                            bug ou échangez directement avec
-                            l&apos;administrateur de la plateforme.
+                            Suivez vos échanges avec l&apos;administrateur,
+                            proposez de nouvelles fonctionnalités ou signalez un
+                            bug.
                         </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <LiveStatusBadge
-                            enabled={liveEnabled}
-                            status={liveSync.status}
-                            lastUpdatedAt={liveSync.lastUpdatedAt}
-                            isReloading={liveSync.isReloading}
-                            onToggle={() => setLiveEnabled((prev) => !prev)}
-                        />
+                    <div className="flex flex-wrap items-center gap-3">
                         {supportEmail && (
-                            <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 px-3.5 py-2">
-                                <Mail className="size-4 text-emerald-600 dark:text-emerald-400" />
-                                <span className="font-mono text-xs font-medium">
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                <Mail className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                <span>Support :</span>
+                                <a
+                                    href={`mailto:${supportEmail}?subject=${encodeURIComponent('[Zenbase] Demande de support')}`}
+                                    className="font-mono font-medium text-foreground transition-colors hover:text-emerald-600 hover:underline dark:hover:text-emerald-400"
+                                >
                                     {supportEmail}
-                                </span>
-                                <Button
+                                </a>
+                                <button
                                     type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 px-2 text-xs"
                                     onClick={handleCopySupportEmail}
+                                    title="Copier l'adresse e-mail du support"
+                                    className="inline-flex cursor-pointer items-center rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     {copiedEmail ? (
                                         <Check className="size-3.5 text-emerald-500" />
                                     ) : (
                                         <Copy className="size-3.5" />
                                     )}
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="secondary"
-                                    className="h-7 px-2.5 text-xs"
-                                    asChild
-                                >
-                                    <a
-                                        href={`mailto:${supportEmail}?subject=${encodeURIComponent('[Zenbase] Demande de support')}`}
-                                    >
-                                        <ExternalLink className="mr-1.5 size-3" />
-                                        Écrire par e-mail
-                                    </a>
-                                </Button>
+                                </button>
                             </div>
                         )}
+
+                        <Button
+                            type="button"
+                            className="cursor-pointer"
+                            onClick={() => setComposeOpen(true)}
+                        >
+                            <Plus className="mr-1.5 size-4" />
+                            Contacter le support
+                        </Button>
                     </div>
                 </div>
 
-                {/* New Message / Feature Request Form */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2 text-base">
-                            <Send className="size-4 text-emerald-600 dark:text-emerald-400" />
-                            Nouveau message, rapport ou suggestion
-                        </CardTitle>
-                        <CardDescription>
-                            Votre message est enregistré dans la messagerie
-                            interne de l&apos;administrateur et peut également
-                            être envoyé par e-mail.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <form
-                            onSubmit={handleCreateSubmit}
-                            className="space-y-4"
+                {/* Compact Unified KPI Bar */}
+                <div className="grid grid-cols-2 divide-y divide-border/50 rounded-xl bg-card ring-1 ring-border/60 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                    {kpis.map((item) => (
+                        <div
+                            key={item.label}
+                            className="flex items-center justify-between gap-2 px-4 py-2.5"
                         >
-                            <div className="grid gap-4 md:grid-cols-3">
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="support-category">
-                                        Catégorie
-                                    </Label>
-                                    <Select
-                                        value={createForm.data.category}
-                                        onValueChange={(v) =>
-                                            createForm.setData('category', v)
-                                        }
-                                    >
-                                        <SelectTrigger id="support-category">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="feature_request">
-                                                Demande de fonctionnalité
-                                            </SelectItem>
-                                            <SelectItem value="bug_report">
-                                                Rapport de bug
-                                            </SelectItem>
-                                            <SelectItem value="support">
-                                                Support technique
-                                            </SelectItem>
-                                            <SelectItem value="quota">
-                                                Demande de quota / compte
-                                            </SelectItem>
-                                            <SelectItem value="other">
-                                                Autre suggestion
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                            <span className="truncate text-xs text-muted-foreground">
+                                {item.label}
+                            </span>
+                            <span
+                                className={`font-mono text-base font-bold tabular-nums ${item.accent}`}
+                            >
+                                {item.value}
+                            </span>
+                        </div>
+                    ))}
+                </div>
 
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="support-priority">
-                                        Priorité
-                                    </Label>
-                                    <Select
-                                        value={createForm.data.priority}
-                                        onValueChange={(v) =>
-                                            createForm.setData('priority', v)
-                                        }
-                                    >
-                                        <SelectTrigger id="support-priority">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="low">
-                                                Basse
-                                            </SelectItem>
-                                            <SelectItem value="normal">
-                                                Normale
-                                            </SelectItem>
-                                            <SelectItem value="high">
-                                                Haute
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="support-app">
-                                        Application concernée (optionnel)
-                                    </Label>
-                                    <Select
-                                        value={
-                                            createForm.data.app_id || '__none__'
-                                        }
-                                        onValueChange={(v) =>
-                                            createForm.setData(
-                                                'app_id',
-                                                v === '__none__' ? '' : v,
-                                            )
-                                        }
-                                    >
-                                        <SelectTrigger id="support-app">
-                                            <SelectValue placeholder="Général (aucune app)" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="__none__">
-                                                Général (aucune app)
-                                            </SelectItem>
-                                            {apps.map((app) => (
-                                                <SelectItem
-                                                    key={app.id}
-                                                    value={app.id}
-                                                >
-                                                    {app.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                {/* Split Inbox & Conversation Reader */}
+                <div className="grid gap-5 lg:grid-cols-12">
+                    {/* Left: Messages List (clean, borderless rows with clear hover + cursor-pointer) */}
+                    <section className="flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-border/60 lg:col-span-5">
+                        <div className="flex items-center justify-between gap-2 border-b border-border/50 px-5 py-3.5">
+                            <div className="flex items-center gap-2">
+                                <h2 className="text-sm font-semibold">
+                                    Mes messages
+                                </h2>
+                                <span className="font-mono text-xs text-muted-foreground">
+                                    ({messages.length})
+                                </span>
                             </div>
+                            <Select
+                                value={filters.status}
+                                onValueChange={handleFilterStatus}
+                            >
+                                <SelectTrigger className="h-8 w-36 text-xs">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">
+                                        Tous les statuts
+                                    </SelectItem>
+                                    <SelectItem value="open">
+                                        Ouverts
+                                    </SelectItem>
+                                    <SelectItem value="in_progress">
+                                        En cours
+                                    </SelectItem>
+                                    <SelectItem value="resolved">
+                                        Résolus
+                                    </SelectItem>
+                                    <SelectItem value="closed">
+                                        Fermés
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="support-subject">Sujet</Label>
-                                <Input
-                                    id="support-subject"
-                                    placeholder="Ex. : Ajouter un export CSV dans l'explorateur NoSQL"
-                                    value={createForm.data.subject}
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'subject',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                />
-                                {createForm.errors.subject && (
-                                    <p className="text-xs text-red-500">
-                                        {createForm.errors.subject}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <Label htmlFor="support-body">Message</Label>
-                                <textarea
-                                    id="support-body"
-                                    rows={4}
-                                    placeholder="Décrivez votre besoin, le contexte, les étapes pour reproduire un bug ou votre suggestion..."
-                                    value={createForm.data.body}
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'body',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                    className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                                />
-                                {createForm.errors.body && (
-                                    <p className="text-xs text-red-500">
-                                        {createForm.errors.body}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-                                <label
-                                    htmlFor="support-send-email"
-                                    className={`flex items-center gap-2.5 text-xs ${
-                                        supportEmail
-                                            ? 'cursor-pointer'
-                                            : 'cursor-not-allowed opacity-60'
-                                    }`}
-                                >
-                                    <Checkbox
-                                        id="support-send-email"
-                                        disabled={!supportEmail}
-                                        checked={
-                                            Boolean(supportEmail) &&
-                                            createForm.data.send_email
-                                        }
-                                        onCheckedChange={(val) =>
-                                            createForm.setData(
-                                                'send_email',
-                                                val === true,
-                                            )
-                                        }
-                                    />
-                                    <span>
-                                        {supportEmail ? (
-                                            <>
-                                                Envoyer également une copie par
-                                                e-mail à{' '}
-                                                <strong className="font-mono">
-                                                    {supportEmail}
-                                                </strong>
-                                            </>
-                                        ) : (
-                                            "Aucune adresse e-mail de support n'est configurée par l'administrateur (envoi via messagerie interne uniquement)."
-                                        )}
-                                    </span>
-                                </label>
-
+                        {messages.length === 0 ? (
+                            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
+                                <MessageSquare className="size-8 text-muted-foreground/40" />
+                                <p className="max-w-xs text-xs text-muted-foreground">
+                                    {filters.status === 'all'
+                                        ? "Vous n'avez pas encore envoyé de message au support."
+                                        : 'Aucun message ne correspond à ce statut.'}
+                                </p>
                                 <Button
-                                    type="submit"
-                                    disabled={createForm.processing}
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="cursor-pointer"
+                                    onClick={() => setComposeOpen(true)}
                                 >
-                                    <Send className="mr-2 size-4" />
-                                    {createForm.processing
-                                        ? 'Envoi en cours...'
-                                        : 'Envoyer le message'}
+                                    <Send className="mr-1.5 size-3.5" />
+                                    Envoyer un message
                                 </Button>
                             </div>
-                        </form>
-                    </CardContent>
-                </Card>
+                        ) : (
+                            <div className="max-h-[40rem] divide-y divide-border/40 overflow-y-auto">
+                                {messages.map((msg) => {
+                                    const isActive =
+                                        activeMessage?.id === msg.id;
+                                    const statusInfo =
+                                        STATUS_META[msg.status] ??
+                                        STATUS_META.open;
+                                    const catInfo =
+                                        CATEGORY_META[msg.category] ??
+                                        CATEGORY_META.support;
 
-                {/* Conversations Split View */}
-                <div className="grid gap-6 lg:grid-cols-12">
-                    {/* Left: Messages List */}
-                    <Card className="lg:col-span-5">
-                        <CardHeader className="pb-3">
-                            <div className="flex items-center justify-between gap-2">
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <MessageSquare className="size-4 text-muted-foreground" />
-                                    Mes messages ({messages.length})
-                                </CardTitle>
-                                <Select
-                                    value={filters.status}
-                                    onValueChange={handleFilterStatus}
-                                >
-                                    <SelectTrigger className="h-8 w-36 text-xs">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">
-                                            Tous les statuts
-                                        </SelectItem>
-                                        <SelectItem value="open">
-                                            Ouverts
-                                        </SelectItem>
-                                        <SelectItem value="in_progress">
-                                            En cours
-                                        </SelectItem>
-                                        <SelectItem value="resolved">
-                                            Résolus
-                                        </SelectItem>
-                                        <SelectItem value="closed">
-                                            Fermés
-                                        </SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="space-y-2">
-                            {messages.length === 0 ? (
-                                <div className="rounded-xl border border-dashed p-8 text-center text-xs text-muted-foreground">
-                                    Vous n&apos;avez pas encore envoyé de
-                                    message au support.
-                                </div>
-                            ) : (
-                                <div className="max-h-[32rem] space-y-2 overflow-y-auto pr-1">
-                                    {messages.map((msg) => {
-                                        const isActive =
-                                            activeMessage?.id === msg.id;
-                                        const statusInfo =
-                                            STATUS_META[msg.status] ??
-                                            STATUS_META.open;
-                                        const catInfo =
-                                            CATEGORY_META[msg.category] ??
-                                            CATEGORY_META.support;
+                                    return (
+                                        <button
+                                            key={msg.id}
+                                            type="button"
+                                            onClick={() =>
+                                                selectMessage(msg.id)
+                                            }
+                                            className={`group relative block w-full cursor-pointer px-5 py-3.5 text-left transition-colors ${
+                                                isActive
+                                                    ? 'bg-emerald-500/8'
+                                                    : msg.has_unread_reply
+                                                      ? 'bg-muted/30 hover:bg-muted/60'
+                                                      : 'hover:bg-muted/50'
+                                            }`}
+                                        >
+                                            {isActive && (
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-emerald-500"
+                                                />
+                                            )}
 
-                                        return (
-                                            <button
-                                                key={msg.id}
-                                                type="button"
-                                                onClick={() =>
-                                                    selectMessage(msg.id)
-                                                }
-                                                className={`w-full rounded-xl border p-3.5 text-left transition ${
-                                                    isActive
-                                                        ? 'border-emerald-500/50 bg-emerald-500/5'
-                                                        : 'border-border/60 hover:bg-muted/40'
-                                                }`}
-                                            >
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div className="flex min-w-0 items-center gap-2">
-                                                        {msg.has_unread_reply && (
-                                                            <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
-                                                        )}
-                                                        <span className="truncate text-sm font-semibold">
-                                                            {msg.subject}
-                                                        </span>
-                                                    </div>
-                                                    <Badge
-                                                        className={`shrink-0 text-[10px] ${statusInfo.className}`}
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="flex min-w-0 items-center gap-2">
+                                                    {msg.has_unread_reply && (
+                                                        <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
+                                                    )}
+                                                    <span
+                                                        className={`truncate text-sm transition-colors group-hover:text-emerald-700 dark:group-hover:text-emerald-300 ${
+                                                            msg.has_unread_reply
+                                                                ? 'font-semibold text-foreground'
+                                                                : 'font-medium text-foreground/90'
+                                                        }`}
                                                     >
-                                                        {statusInfo.label}
-                                                    </Badge>
-                                                </div>
-                                                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                                                    {msg.body_preview}
-                                                </p>
-                                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                                                    <span className="inline-flex items-center gap-1">
-                                                        <catInfo.icon className="size-3" />
-                                                        {catInfo.label}
-                                                    </span>
-                                                    <span>
-                                                        {msg.replies_count}{' '}
-                                                        réponse
-                                                        {msg.replies_count > 1
-                                                            ? 's'
-                                                            : ''}{' '}
-                                                        ·{' '}
-                                                        {formatDateTime(
-                                                            msg.updated_at,
-                                                        )}
+                                                        {msg.subject}
                                                     </span>
                                                 </div>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
+                                                <Badge
+                                                    className={`shrink-0 text-[10px] ${statusInfo.className}`}
+                                                >
+                                                    {statusInfo.label}
+                                                </Badge>
+                                            </div>
 
-                    {/* Right: Active Thread */}
-                    <Card className="lg:col-span-7">
+                                            <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                                                {msg.body_preview}
+                                            </p>
+
+                                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground/90">
+                                                <span className="inline-flex items-center gap-1">
+                                                    <catInfo.icon className="size-3" />
+                                                    {catInfo.label}
+                                                    {msg.app_name && (
+                                                        <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+                                                            {msg.app_name}
+                                                        </span>
+                                                    )}
+                                                    {msg.sent_via_email && (
+                                                        <Mail className="ml-1 size-3 text-emerald-600 dark:text-emerald-400" />
+                                                    )}
+                                                </span>
+                                                <span>
+                                                    {msg.replies_count} réponse
+                                                    {msg.replies_count > 1
+                                                        ? 's'
+                                                        : ''}{' '}
+                                                    ·{' '}
+                                                    {formatDateTime(
+                                                        msg.updated_at,
+                                                    )}
+                                                </span>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </section>
+
+                    {/* Right: Active Conversation Reader */}
+                    <section className="flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-border/60 lg:col-span-7">
                         {!activeMessage ? (
-                            <CardContent className="flex h-full min-h-72 items-center justify-center p-8 text-center text-sm text-muted-foreground">
-                                Sélectionnez un message dans la liste pour
-                                consulter l&apos;historique et les réponses de
-                                l&apos;administrateur.
-                            </CardContent>
+                            <div className="flex h-full min-h-80 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground">
+                                <Inbox className="size-8 text-muted-foreground/40" />
+                                <p>
+                                    Sélectionnez un message dans la liste pour
+                                    consulter l&apos;historique et les réponses
+                                    de l&apos;administrateur.
+                                </p>
+                            </div>
                         ) : (
                             <>
-                                <CardHeader className="border-b pb-4">
+                                {/* Conversation Header */}
+                                <div className="border-b border-border/50 px-6 py-4">
                                     <div className="flex flex-wrap items-start justify-between gap-3">
-                                        <div className="space-y-1">
-                                            <div className="flex flex-wrap items-center gap-2">
+                                        <div className="min-w-0 flex-1 space-y-1.5">
+                                            <div className="flex flex-wrap items-center gap-1.5">
                                                 <Badge
-                                                    variant="outline"
+                                                    variant="secondary"
                                                     className="text-[11px]"
                                                 >
                                                     {CATEGORY_META[
@@ -635,28 +518,26 @@ export default function ClientSupportIndex({
                                                         variant="secondary"
                                                         className="font-mono text-[11px]"
                                                     >
+                                                        App :{' '}
                                                         {activeMessage.app_name}
                                                     </Badge>
                                                 )}
                                                 {activeMessage.sent_via_email && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="border-emerald-500/40 text-[11px] text-emerald-700 dark:text-emerald-300"
-                                                    >
-                                                        <Mail className="mr-1 size-3" />
+                                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                                                        <Mail className="size-3" />
                                                         Transmis par e-mail
-                                                    </Badge>
+                                                    </span>
                                                 )}
                                             </div>
-                                            <CardTitle className="text-lg">
+                                            <h2 className="text-lg font-semibold tracking-tight">
                                                 {activeMessage.subject}
-                                            </CardTitle>
-                                            <CardDescription className="text-xs">
+                                            </h2>
+                                            <p className="text-xs text-muted-foreground">
                                                 Envoyé le{' '}
                                                 {formatDateTime(
                                                     activeMessage.created_at,
                                                 )}
-                                            </CardDescription>
+                                            </p>
                                         </div>
                                         <Badge
                                             className={
@@ -676,24 +557,24 @@ export default function ClientSupportIndex({
                                             }
                                         </Badge>
                                     </div>
-                                </CardHeader>
-                                <CardContent className="space-y-4 pt-4">
-                                    {/* Original message */}
-                                    <div className="rounded-xl border bg-muted/20 p-4 text-sm whitespace-pre-wrap">
+                                </div>
+
+                                {/* Thread Body (soft borderless surfaces) */}
+                                <div className="flex-1 space-y-4 px-6 py-5">
+                                    <div className="rounded-xl bg-muted/40 p-4 text-sm leading-relaxed whitespace-pre-wrap">
                                         {activeMessage.body}
                                     </div>
 
-                                    {/* Replies timeline */}
                                     {activeMessage.replies.length > 0 && (
                                         <div className="space-y-3">
                                             {activeMessage.replies.map(
                                                 (reply) => (
                                                     <div
                                                         key={reply.id}
-                                                        className={`rounded-xl border p-3.5 text-sm ${
+                                                        className={`rounded-xl p-4 text-sm ${
                                                             reply.is_admin_reply
-                                                                ? 'border-emerald-500/30 bg-emerald-500/5'
-                                                                : 'bg-muted/20'
+                                                                ? 'bg-emerald-500/8'
+                                                                : 'bg-muted/35'
                                                         }`}
                                                     >
                                                         <div className="mb-1.5 flex items-center justify-between text-xs">
@@ -713,7 +594,7 @@ export default function ClientSupportIndex({
                                                                 )}
                                                             </span>
                                                         </div>
-                                                        <p className="whitespace-pre-wrap">
+                                                        <p className="leading-relaxed whitespace-pre-wrap">
                                                             {reply.body}
                                                         </p>
                                                     </div>
@@ -722,12 +603,15 @@ export default function ClientSupportIndex({
                                         </div>
                                     )}
 
-                                    {/* Reply form */}
+                                    {/* Client Reply Form */}
                                     <form
                                         onSubmit={handleReplySubmit}
-                                        className="space-y-3 border-t pt-4"
+                                        className="space-y-3 border-t border-border/50 pt-4"
                                     >
-                                        <Label htmlFor="client-reply-body">
+                                        <Label
+                                            htmlFor="client-reply-body"
+                                            className="text-xs font-semibold"
+                                        >
                                             Ajouter une réponse
                                         </Label>
                                         <textarea
@@ -742,7 +626,7 @@ export default function ClientSupportIndex({
                                                 )
                                             }
                                             required
-                                            className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                            className="w-full rounded-xl bg-muted/35 px-3.5 py-2.5 text-sm ring-1 ring-border/60 transition outline-none focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring"
                                         />
                                         {replyForm.errors.body && (
                                             <p className="text-xs text-red-500">
@@ -753,6 +637,7 @@ export default function ClientSupportIndex({
                                             <Button
                                                 type="submit"
                                                 size="sm"
+                                                className="cursor-pointer"
                                                 disabled={replyForm.processing}
                                             >
                                                 <Send className="mr-1.5 size-3.5" />
@@ -762,12 +647,208 @@ export default function ClientSupportIndex({
                                             </Button>
                                         </div>
                                     </form>
-                                </CardContent>
+                                </div>
                             </>
                         )}
-                    </Card>
+                    </section>
                 </div>
             </div>
+
+            {/* Floating Sidebar: Contacter l'administrateur & le support */}
+            <FloatingSidePanel
+                open={composeOpen}
+                onOpenChange={setComposeOpen}
+                title="Contacter l'administrateur & le support"
+                description="Votre message est enregistré dans la messagerie interne de l'administrateur et peut également être envoyé par e-mail."
+                icon={<Send className="size-4" />}
+                defaultWidth={560}
+                minWidth={420}
+                storageKey="client-support-compose"
+                footer={
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="cursor-pointer"
+                            onClick={() => setComposeOpen(false)}
+                        >
+                            Annuler
+                        </Button>
+                        <Button
+                            type="submit"
+                            form="client-support-create-form"
+                            className="cursor-pointer"
+                            disabled={createForm.processing}
+                        >
+                            <Send className="mr-1.5 size-4" />
+                            {createForm.processing
+                                ? 'Envoi en cours...'
+                                : 'Envoyer le message'}
+                        </Button>
+                    </div>
+                }
+            >
+                <form
+                    id="client-support-create-form"
+                    onSubmit={handleCreateSubmit}
+                    className="space-y-4"
+                >
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="support-category">Catégorie</Label>
+                            <Select
+                                value={createForm.data.category}
+                                onValueChange={(v) =>
+                                    createForm.setData('category', v)
+                                }
+                            >
+                                <SelectTrigger id="support-category">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="feature_request">
+                                        Demande de fonctionnalité
+                                    </SelectItem>
+                                    <SelectItem value="bug_report">
+                                        Rapport de bug
+                                    </SelectItem>
+                                    <SelectItem value="support">
+                                        Support technique
+                                    </SelectItem>
+                                    <SelectItem value="quota">
+                                        Demande de quota / compte
+                                    </SelectItem>
+                                    <SelectItem value="other">
+                                        Autre suggestion
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="support-priority">Priorité</Label>
+                            <Select
+                                value={createForm.data.priority}
+                                onValueChange={(v) =>
+                                    createForm.setData('priority', v)
+                                }
+                            >
+                                <SelectTrigger id="support-priority">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="low">Basse</SelectItem>
+                                    <SelectItem value="normal">
+                                        Normale
+                                    </SelectItem>
+                                    <SelectItem value="high">Haute</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="support-app">
+                            Application concernée (optionnel)
+                        </Label>
+                        <Select
+                            value={createForm.data.app_id || '__none__'}
+                            onValueChange={(v) =>
+                                createForm.setData(
+                                    'app_id',
+                                    v === '__none__' ? '' : v,
+                                )
+                            }
+                        >
+                            <SelectTrigger id="support-app">
+                                <SelectValue placeholder="Général (aucune app)" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="__none__">
+                                    Général (aucune app)
+                                </SelectItem>
+                                {apps.map((app) => (
+                                    <SelectItem key={app.id} value={app.id}>
+                                        {app.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="support-subject">Sujet</Label>
+                        <Input
+                            id="support-subject"
+                            placeholder="Ex. : Ajouter un export CSV dans l'explorateur NoSQL"
+                            value={createForm.data.subject}
+                            onChange={(e) =>
+                                createForm.setData('subject', e.target.value)
+                            }
+                            required
+                        />
+                        {createForm.errors.subject && (
+                            <p className="text-xs text-red-500">
+                                {createForm.errors.subject}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="support-body">Message</Label>
+                        <textarea
+                            id="support-body"
+                            rows={6}
+                            placeholder="Décrivez votre besoin, le contexte, les étapes pour reproduire un bug ou votre suggestion..."
+                            value={createForm.data.body}
+                            onChange={(e) =>
+                                createForm.setData('body', e.target.value)
+                            }
+                            required
+                            className="w-full rounded-xl bg-muted/35 px-3.5 py-2.5 text-sm ring-1 ring-border/60 transition outline-none focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                        {createForm.errors.body && (
+                            <p className="text-xs text-red-500">
+                                {createForm.errors.body}
+                            </p>
+                        )}
+                    </div>
+
+                    <label
+                        htmlFor="support-send-email"
+                        className={`flex items-start gap-2.5 rounded-xl bg-muted/40 p-3.5 text-xs ${
+                            supportEmail
+                                ? 'cursor-pointer'
+                                : 'cursor-not-allowed opacity-60'
+                        }`}
+                    >
+                        <Checkbox
+                            id="support-send-email"
+                            className="mt-0.5"
+                            disabled={!supportEmail}
+                            checked={
+                                Boolean(supportEmail) &&
+                                createForm.data.send_email
+                            }
+                            onCheckedChange={(val) =>
+                                createForm.setData('send_email', val === true)
+                            }
+                        />
+                        <span className="leading-relaxed text-muted-foreground">
+                            {supportEmail ? (
+                                <>
+                                    Envoyer également une copie par e-mail à{' '}
+                                    <strong className="font-mono text-foreground">
+                                        {supportEmail}
+                                    </strong>
+                                </>
+                            ) : (
+                                "Aucune adresse e-mail de support n'est configurée par l'administrateur (envoi via messagerie interne uniquement)."
+                            )}
+                        </span>
+                    </label>
+                </form>
+            </FloatingSidePanel>
         </>
     );
 }

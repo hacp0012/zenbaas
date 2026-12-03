@@ -40,7 +40,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useLiveSync } from '@/hooks/use-live-sync';
-import ClientAppLayout from '@/layouts/client-app-layout';
 import { dashboard } from '@/routes';
 import type {
     ZenbaseApp,
@@ -744,7 +743,7 @@ export default function ClientAppDatabase({
     return (
         <>
             <Head title={`${app.name} — Firestore / NoSQL Explorer`} />
-            <div className="flex min-h-0 flex-1 flex-col gap-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 lg:overflow-hidden">
                 {/* Top Firestore Header Bar */}
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 shadow-xs">
                     <div className="flex items-center gap-3">
@@ -867,15 +866,15 @@ export default function ClientAppDatabase({
                 </div>
 
                 {(errors?.data || guiJsonError) && (
-                    <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs font-medium text-red-700 dark:text-red-300">
+                    <div className="shrink-0 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs font-medium text-red-700 dark:text-red-300">
                         {guiJsonError ?? errors?.data}
                     </div>
                 )}
 
-                {/* Firestore 3-Pane Explorer — fluid full-height */}
-                <div className="grid min-h-[600px] flex-1 overflow-hidden rounded-xl bg-card shadow-xs lg:grid-cols-12">
+                {/* Firestore 3-Pane Explorer — independent scroll per pane */}
+                <div className="grid min-h-0 flex-1 overflow-hidden rounded-xl bg-card shadow-xs lg:grid-cols-12">
                     {/* PANE 1: COLLECTIONS */}
-                    <div className="flex min-h-0 flex-col border-b border-border/50 lg:col-span-3 lg:border-r lg:border-b-0">
+                    <div className="flex max-h-[320px] min-h-0 flex-col overflow-hidden border-b border-border/50 lg:col-span-3 lg:max-h-none lg:border-r lg:border-b-0">
                         <div className="flex shrink-0 items-center justify-between bg-muted/35 px-3.5 py-2.5">
                             <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-muted-foreground uppercase">
                                 <Layers className="size-3.5 text-emerald-600" />
@@ -891,7 +890,7 @@ export default function ClientAppDatabase({
                             </button>
                         </div>
 
-                        <div className="flex-1 divide-y overflow-y-auto">
+                        <div className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
                             {collections.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center p-8 text-center">
                                     <Database className="size-8 text-muted-foreground/50" />
@@ -986,7 +985,7 @@ export default function ClientAppDatabase({
                     </div>
 
                     {/* PANE 2: PAGINATED DOCUMENTS LIST */}
-                    <div className="flex min-h-0 flex-col border-b border-border/50 lg:col-span-4 lg:border-r lg:border-b-0">
+                    <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden border-b border-border/50 lg:col-span-4 lg:max-h-none lg:border-r lg:border-b-0">
                         <div className="shrink-0 space-y-2 bg-muted/35 p-2.5">
                             <div className="flex items-center justify-between">
                                 <span className="font-mono text-xs font-bold text-foreground">
@@ -1052,7 +1051,7 @@ export default function ClientAppDatabase({
                             )}
                         </div>
 
-                        <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto">
+                        <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto overscroll-contain">
                             {!activeCollection ? (
                                 <div className="p-8 text-center text-xs text-muted-foreground">
                                     Sélectionnez une collection à gauche.
@@ -1156,7 +1155,7 @@ export default function ClientAppDatabase({
 
                         {/* Pagination Footer */}
                         {activeCollection && (
-                            <div className="flex items-center justify-between border-t bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+                            <div className="flex shrink-0 items-center justify-between border-t bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
                                 <span className="font-mono">
                                     Total :{' '}
                                     <strong>
@@ -1212,7 +1211,7 @@ export default function ClientAppDatabase({
                     </div>
 
                     {/* PANE 3: DOCUMENT INSPECTOR & DUAL EDITOR (GRAPHICAL UI OR MONACO JSON) */}
-                    <div className="flex min-h-0 flex-col lg:col-span-5">
+                    <div className="flex min-h-[480px] flex-col overflow-hidden lg:col-span-5 lg:min-h-0">
                         {!activeCollection ? (
                             <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-muted-foreground">
                                 Créez ou sélectionnez une collection pour
@@ -1287,10 +1286,10 @@ export default function ClientAppDatabase({
 
                                 <form
                                     onSubmit={handleSaveDocument}
-                                    className="flex min-h-0 flex-1 flex-col"
+                                    className="flex min-h-0 flex-1 flex-col overflow-hidden"
                                 >
                                     <div
-                                        className={`flex min-h-0 flex-1 flex-col ${
+                                        className={`flex min-h-0 flex-1 flex-col overflow-hidden ${
                                             editorMode === 'json'
                                                 ? ''
                                                 : 'gap-4 p-4'
@@ -1347,7 +1346,7 @@ export default function ClientAppDatabase({
                                                     )}
                                                 </div>
 
-                                                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+                                                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
                                                     {guiRows.map((row, idx) => (
                                                         <div
                                                             key={row.id}
@@ -1661,7 +1660,7 @@ export default function ClientAppDatabase({
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="flex min-h-[380px] flex-1 flex-col">
+                                            <div className="flex min-h-[380px] flex-1 flex-col overflow-hidden lg:min-h-0">
                                                 <MonacoCodeEditor
                                                     value={jsonContent}
                                                     onChange={setJsonContent}
@@ -1675,7 +1674,7 @@ export default function ClientAppDatabase({
                                         )}
                                     </div>
 
-                                    <div className="flex shrink-0 items-center justify-between bg-muted/25 px-4 py-3">
+                                    <div className="flex shrink-0 items-center justify-between border-t border-border/50 bg-muted/25 px-4 py-3">
                                         {!isCreatingDoc && selectedRecord ? (
                                             <span className="font-mono text-[10px] text-muted-foreground">
                                                 Mis à jour :{' '}
@@ -1834,130 +1833,140 @@ export default function ClientAppDatabase({
                                 </div>
 
                                 <div className="space-y-2">
-                                {editableSchemaFields.map((field, index) => (
-                                    <div
-                                        key={index}
-                                        className="grid grid-cols-12 items-center gap-2 rounded-lg border p-2"
-                                    >
-                                        <div className="col-span-4">
-                                            <Input
-                                                value={field.name}
-                                                onChange={(e) => {
-                                                    const copy = [
-                                                        ...editableSchemaFields,
-                                                    ];
-                                                    copy[index] = {
-                                                        ...field,
-                                                        name: e.target.value,
-                                                    };
-                                                    setEditableSchemaFields(
-                                                        copy,
-                                                    );
-                                                }}
-                                                placeholder="nom_champ"
-                                                className="h-8 font-mono text-xs"
-                                                required
-                                            />
-                                        </div>
-                                        <div className="col-span-3">
-                                            <select
-                                                value={field.type}
-                                                onChange={(e) => {
-                                                    const copy = [
-                                                        ...editableSchemaFields,
-                                                    ];
-                                                    copy[index] = {
-                                                        ...field,
-                                                        type: e.target
-                                                            .value as ZenbaseSchemaFieldType,
-                                                    };
-                                                    setEditableSchemaFields(
-                                                        copy,
-                                                    );
-                                                }}
-                                                aria-label="Type du champ"
-                                                className="h-8 w-full rounded-md border bg-background px-2 font-mono text-xs"
+                                    {editableSchemaFields.map(
+                                        (field, index) => (
+                                            <div
+                                                key={index}
+                                                className="grid grid-cols-12 items-center gap-2 rounded-lg border p-2"
                                             >
-                                                <option value="string">
-                                                    string
-                                                </option>
-                                                <option value="number">
-                                                    number
-                                                </option>
-                                                <option value="boolean">
-                                                    boolean
-                                                </option>
-                                                <option value="object">
-                                                    object
-                                                </option>
-                                                <option value="array">
-                                                    array
-                                                </option>
-                                                <option value="blob">
-                                                    blob (binaire)
-                                                </option>
-                                            </select>
-                                        </div>
-                                        <div className="col-span-3">
-                                            <Input
-                                                value={field.description ?? ''}
-                                                onChange={(e) => {
-                                                    const copy = [
-                                                        ...editableSchemaFields,
-                                                    ];
-                                                    copy[index] = {
-                                                        ...field,
-                                                        description:
-                                                            e.target.value,
-                                                    };
-                                                    setEditableSchemaFields(
-                                                        copy,
-                                                    );
-                                                }}
-                                                placeholder="Description..."
-                                                className="h-8 text-xs"
-                                            />
-                                        </div>
-                                        <div className="col-span-2 flex items-center justify-end gap-2">
-                                            <label className="inline-flex items-center gap-1 text-[11px]">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={field.required}
-                                                    onChange={(e) => {
-                                                        const copy = [
-                                                            ...editableSchemaFields,
-                                                        ];
-                                                        copy[index] = {
-                                                            ...field,
-                                                            required:
-                                                                e.target
-                                                                    .checked,
-                                                        };
-                                                        setEditableSchemaFields(
-                                                            copy,
-                                                        );
-                                                    }}
-                                                    className="size-3.5 rounded"
-                                                />
-                                                <span>Requis</span>
-                                            </label>
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setEditableSchemaFields(
-                                                        editableSchemaFields.filter(
-                                                            (_, i) =>
-                                                                i !== index,
-                                                        ),
-                                                    )
-                                                }
-                                                className="text-red-500 hover:opacity-80"
-                                            >
-                                                <Trash2 className="size-3.5" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))}
+                                                <div className="col-span-4">
+                                                    <Input
+                                                        value={field.name}
+                                                        onChange={(e) => {
+                                                            const copy = [
+                                                                ...editableSchemaFields,
+                                                            ];
+                                                            copy[index] = {
+                                                                ...field,
+                                                                name: e.target
+                                                                    .value,
+                                                            };
+                                                            setEditableSchemaFields(
+                                                                copy,
+                                                            );
+                                                        }}
+                                                        placeholder="nom_champ"
+                                                        className="h-8 font-mono text-xs"
+                                                        required
+                                                    />
+                                                </div>
+                                                <div className="col-span-3">
+                                                    <select
+                                                        value={field.type}
+                                                        onChange={(e) => {
+                                                            const copy = [
+                                                                ...editableSchemaFields,
+                                                            ];
+                                                            copy[index] = {
+                                                                ...field,
+                                                                type: e.target
+                                                                    .value as ZenbaseSchemaFieldType,
+                                                            };
+                                                            setEditableSchemaFields(
+                                                                copy,
+                                                            );
+                                                        }}
+                                                        aria-label="Type du champ"
+                                                        className="h-8 w-full rounded-md border bg-background px-2 font-mono text-xs"
+                                                    >
+                                                        <option value="string">
+                                                            string
+                                                        </option>
+                                                        <option value="number">
+                                                            number
+                                                        </option>
+                                                        <option value="boolean">
+                                                            boolean
+                                                        </option>
+                                                        <option value="object">
+                                                            object
+                                                        </option>
+                                                        <option value="array">
+                                                            array
+                                                        </option>
+                                                        <option value="blob">
+                                                            blob (binaire)
+                                                        </option>
+                                                    </select>
+                                                </div>
+                                                <div className="col-span-3">
+                                                    <Input
+                                                        value={
+                                                            field.description ??
+                                                            ''
+                                                        }
+                                                        onChange={(e) => {
+                                                            const copy = [
+                                                                ...editableSchemaFields,
+                                                            ];
+                                                            copy[index] = {
+                                                                ...field,
+                                                                description:
+                                                                    e.target
+                                                                        .value,
+                                                            };
+                                                            setEditableSchemaFields(
+                                                                copy,
+                                                            );
+                                                        }}
+                                                        placeholder="Description..."
+                                                        className="h-8 text-xs"
+                                                    />
+                                                </div>
+                                                <div className="col-span-2 flex items-center justify-end gap-2">
+                                                    <label className="inline-flex items-center gap-1 text-[11px]">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={
+                                                                field.required
+                                                            }
+                                                            onChange={(e) => {
+                                                                const copy = [
+                                                                    ...editableSchemaFields,
+                                                                ];
+                                                                copy[index] = {
+                                                                    ...field,
+                                                                    required:
+                                                                        e.target
+                                                                            .checked,
+                                                                };
+                                                                setEditableSchemaFields(
+                                                                    copy,
+                                                                );
+                                                            }}
+                                                            className="size-3.5 rounded"
+                                                        />
+                                                        <span>Requis</span>
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setEditableSchemaFields(
+                                                                editableSchemaFields.filter(
+                                                                    (_, i) =>
+                                                                        i !==
+                                                                        index,
+                                                                ),
+                                                            )
+                                                        }
+                                                        className="text-red-500 hover:opacity-80"
+                                                    >
+                                                        <Trash2 className="size-3.5" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ),
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -2053,3 +2062,17 @@ export default function ClientAppDatabase({
         </>
     );
 }
+
+ClientAppDatabase.layout = {
+    fixedViewport: true,
+    breadcrumbs: [
+        {
+            title: 'Mes Applications',
+            href: dashboard(),
+        },
+        {
+            title: 'Base de données NoSQL',
+            href: '#',
+        },
+    ],
+};

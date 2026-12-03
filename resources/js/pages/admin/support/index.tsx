@@ -20,19 +20,11 @@ import {
     reply as replySupportMessage,
     toggleRead,
     updateStatus,
-    updateSupportEmail,
 } from '@/actions/App/Http/Controllers/Admin/AdminSupportController';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
 import { LiveStatusBadge } from '@/components/live-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -170,10 +162,6 @@ export default function AdminSupportIndex({
         fallbackPollMs: 15000,
     });
 
-    const emailForm = useForm({
-        support_email: supportEmail ?? '',
-    });
-
     const replyForm = useForm({
         body: '',
         notify_by_email: true,
@@ -210,19 +198,6 @@ export default function AdminSupportIndex({
     function handleSearchSubmit(e: FormEvent) {
         e.preventDefault();
         applyFilters({ search: searchInput, page: 1 });
-    }
-
-    function handleSaveSupportEmail(e: FormEvent) {
-        e.preventDefault();
-        emailForm.transform((data) => ({
-            support_email:
-                data.support_email.trim() !== ''
-                    ? data.support_email.trim()
-                    : null,
-        }));
-        emailForm.submit(updateSupportEmail(), {
-            preserveScroll: true,
-        });
     }
 
     function handleReplySubmit(e: FormEvent) {
@@ -268,12 +243,43 @@ export default function AdminSupportIndex({
         });
     }
 
+    const kpis = [
+        {
+            label: 'Total',
+            value: stats.total,
+            accent: 'text-foreground',
+        },
+        {
+            label: 'Non lus',
+            value: stats.unread,
+            accent:
+                stats.unread > 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-foreground',
+        },
+        {
+            label: 'Ouverts / En cours',
+            value: stats.open,
+            accent: 'text-foreground',
+        },
+        {
+            label: 'Fonctionnalités',
+            value: stats.feature_requests,
+            accent: 'text-foreground',
+        },
+        {
+            label: 'Bugs',
+            value: stats.bug_reports,
+            accent: 'text-foreground',
+        },
+    ];
+
     return (
         <>
             <Head title="Messagerie Support — Administration Zenbase" />
-            <div className="flex flex-1 flex-col gap-6 p-6">
-                {/* Header */}
-                <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-1 flex-col gap-5 p-6">
+                {/* Header + Sober Support Email Display */}
+                <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs font-semibold tracking-wider text-emerald-600 uppercase dark:text-emerald-400">
@@ -298,105 +304,38 @@ export default function AdminSupportIndex({
                         </p>
                     </div>
 
-                    {/* Support email inline config */}
-                    <form
-                        onSubmit={handleSaveSupportEmail}
-                        className="flex flex-wrap items-end gap-2 rounded-xl border bg-muted/30 p-3"
-                    >
-                        <div className="space-y-1">
-                            <Label
-                                htmlFor="admin-support-email"
-                                className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground"
-                            >
-                                <Mail className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                                Adresse e-mail de support client
-                            </Label>
-                            <Input
-                                id="admin-support-email"
-                                type="email"
-                                placeholder="support@zenbase.io"
-                                value={emailForm.data.support_email}
-                                onChange={(e) =>
-                                    emailForm.setData(
-                                        'support_email',
-                                        e.target.value,
-                                    )
-                                }
-                                className="h-8 w-64 text-xs"
-                            />
-                            {emailForm.errors.support_email && (
-                                <p className="text-[11px] text-red-500">
-                                    {emailForm.errors.support_email}
-                                </p>
-                            )}
+                    {supportEmail && (
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <Mail className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                            <span>Support :</span>
+                            <span className="font-mono font-medium text-foreground">
+                                {supportEmail}
+                            </span>
                         </div>
-                        <Button
-                            type="submit"
-                            size="sm"
-                            className="h-8 text-xs"
-                            disabled={emailForm.processing}
-                        >
-                            Enregistrer
-                        </Button>
-                    </form>
+                    )}
                 </div>
 
-                {/* KPI Strip */}
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                    <Card>
-                        <CardContent className="p-4">
-                            <div className="text-xs text-muted-foreground">
-                                Total messages
-                            </div>
-                            <div className="mt-1 font-mono text-2xl font-bold">
-                                {stats.total}
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-emerald-500/30">
-                        <CardContent className="p-4">
-                            <div className="text-xs text-muted-foreground">
-                                Non lus
-                            </div>
-                            <div className="mt-1 font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-                                {stats.unread}
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent className="p-4">
-                            <div className="text-xs text-muted-foreground">
-                                Ouverts / En cours
-                            </div>
-                            <div className="mt-1 font-mono text-2xl font-bold">
-                                {stats.open}
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent className="p-4">
-                            <div className="text-xs text-muted-foreground">
-                                Demandes de fonctionnalités
-                            </div>
-                            <div className="mt-1 font-mono text-2xl font-bold">
-                                {stats.feature_requests}
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent className="p-4">
-                            <div className="text-xs text-muted-foreground">
-                                Rapports de bugs
-                            </div>
-                            <div className="mt-1 font-mono text-2xl font-bold">
-                                {stats.bug_reports}
-                            </div>
-                        </CardContent>
-                    </Card>
+                {/* Compact Unified KPI Bar */}
+                <div className="grid grid-cols-2 divide-y divide-border/50 rounded-xl bg-card ring-1 ring-border/60 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+                    {kpis.map((item) => (
+                        <div
+                            key={item.label}
+                            className="flex items-center justify-between gap-2 px-4 py-2.5"
+                        >
+                            <span className="truncate text-xs text-muted-foreground">
+                                {item.label}
+                            </span>
+                            <span
+                                className={`font-mono text-base font-bold tabular-nums ${item.accent}`}
+                            >
+                                {item.value}
+                            </span>
+                        </div>
+                    ))}
                 </div>
 
                 {/* Filter Bar */}
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                     <form
                         onSubmit={handleSearchSubmit}
                         className="relative min-w-56 flex-1"
@@ -461,173 +400,183 @@ export default function AdminSupportIndex({
                         type="button"
                         variant={filters.unread ? 'default' : 'outline'}
                         size="sm"
-                        className="h-9 text-xs"
+                        className="h-9 cursor-pointer text-xs"
                         onClick={() =>
                             applyFilters({ unread: !filters.unread, page: 1 })
                         }
                     >
-                        Non lus uniquement ({stats.unread})
+                        Non lus ({stats.unread})
                     </Button>
                 </div>
 
-                {/* Split Inbox View */}
-                <div className="grid gap-6 lg:grid-cols-12">
-                    {/* Left: Message list */}
-                    <Card className="lg:col-span-5">
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-base">
-                                Boîte de réception ({messages.total})
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-2">
-                            {messages.items.length === 0 ? (
-                                <div className="rounded-xl border border-dashed p-8 text-center text-xs text-muted-foreground">
-                                    Aucun message ne correspond à vos filtres.
-                                </div>
-                            ) : (
-                                <div className="max-h-[38rem] space-y-2 overflow-y-auto pr-1">
-                                    {messages.items.map((msg) => {
-                                        const isActive =
-                                            activeMessage?.id === msg.id;
-                                        const statusInfo =
-                                            STATUS_META[msg.status] ??
-                                            STATUS_META.open;
-                                        const catInfo =
-                                            CATEGORY_META[msg.category] ??
-                                            CATEGORY_META.support;
+                {/* Split Inbox & Reader Workspace */}
+                <div className="grid gap-5 lg:grid-cols-12">
+                    {/* Left: Inbox List (clean, borderless rows with clear hover + cursor-pointer) */}
+                    <section className="flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-border/60 lg:col-span-5">
+                        <div className="flex items-center justify-between border-b border-border/50 px-5 py-3.5">
+                            <h2 className="text-sm font-semibold">
+                                Boîte de réception
+                            </h2>
+                            <span className="font-mono text-xs text-muted-foreground">
+                                {messages.total}
+                            </span>
+                        </div>
 
-                                        return (
-                                            <button
-                                                key={msg.id}
-                                                type="button"
-                                                onClick={() =>
-                                                    applyFilters({
-                                                        message: msg.id,
-                                                    })
-                                                }
-                                                className={`w-full rounded-xl border p-3.5 text-left transition ${
-                                                    isActive
-                                                        ? 'border-emerald-500/50 bg-emerald-500/5'
-                                                        : msg.is_unread
-                                                          ? 'border-emerald-500/25 bg-muted/30 hover:bg-muted/50'
-                                                          : 'border-border/60 hover:bg-muted/30'
-                                                }`}
-                                            >
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div className="flex min-w-0 items-center gap-2">
-                                                        {msg.is_unread && (
-                                                            <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
-                                                        )}
-                                                        <span
-                                                            className={`truncate text-sm ${
-                                                                msg.is_unread
-                                                                    ? 'font-bold'
-                                                                    : 'font-medium'
-                                                            }`}
-                                                        >
-                                                            {msg.subject}
-                                                        </span>
-                                                    </div>
-                                                    <Badge
-                                                        className={`shrink-0 text-[10px] ${statusInfo.className}`}
+                        {messages.items.length === 0 ? (
+                            <div className="flex flex-1 items-center justify-center p-10 text-center text-xs text-muted-foreground">
+                                Aucun message ne correspond à vos filtres.
+                            </div>
+                        ) : (
+                            <div className="max-h-[40rem] divide-y divide-border/40 overflow-y-auto">
+                                {messages.items.map((msg) => {
+                                    const isActive =
+                                        activeMessage?.id === msg.id;
+                                    const statusInfo =
+                                        STATUS_META[msg.status] ??
+                                        STATUS_META.open;
+                                    const catInfo =
+                                        CATEGORY_META[msg.category] ??
+                                        CATEGORY_META.support;
+
+                                    return (
+                                        <button
+                                            key={msg.id}
+                                            type="button"
+                                            onClick={() =>
+                                                applyFilters({
+                                                    message: msg.id,
+                                                })
+                                            }
+                                            className={`group relative block w-full cursor-pointer px-5 py-3.5 text-left transition-colors ${
+                                                isActive
+                                                    ? 'bg-emerald-500/8'
+                                                    : msg.is_unread
+                                                      ? 'bg-muted/30 hover:bg-muted/60'
+                                                      : 'hover:bg-muted/50'
+                                            }`}
+                                        >
+                                            {isActive && (
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-emerald-500"
+                                                />
+                                            )}
+
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="flex min-w-0 items-center gap-2">
+                                                    {msg.is_unread && (
+                                                        <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
+                                                    )}
+                                                    <span
+                                                        className={`truncate text-sm transition-colors group-hover:text-emerald-700 dark:group-hover:text-emerald-300 ${
+                                                            msg.is_unread
+                                                                ? 'font-semibold text-foreground'
+                                                                : 'font-medium text-foreground/90'
+                                                        }`}
                                                     >
-                                                        {statusInfo.label}
-                                                    </Badge>
-                                                </div>
-
-                                                <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                                                    <span className="font-medium text-foreground">
-                                                        {msg.sender?.name ??
-                                                            'Client'}
-                                                    </span>
-                                                    <span>·</span>
-                                                    <span className="truncate font-mono text-[11px]">
-                                                        {msg.sender?.email ??
-                                                            '—'}
+                                                        {msg.subject}
                                                     </span>
                                                 </div>
+                                                <Badge
+                                                    className={`shrink-0 text-[10px] ${statusInfo.className}`}
+                                                >
+                                                    {statusInfo.label}
+                                                </Badge>
+                                            </div>
 
-                                                <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
-                                                    {msg.body_preview}
-                                                </p>
+                                            <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                                                <span className="font-medium text-foreground/85">
+                                                    {msg.sender?.name ??
+                                                        'Client'}
+                                                </span>
+                                                <span>·</span>
+                                                <span className="truncate font-mono text-[11px]">
+                                                    {msg.sender?.email ?? '—'}
+                                                </span>
+                                            </div>
 
-                                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                                                    <span className="inline-flex items-center gap-1">
-                                                        <catInfo.icon className="size-3" />
-                                                        {catInfo.label}
-                                                        {msg.sent_via_email && (
-                                                            <Mail className="ml-1 size-3 text-emerald-600 dark:text-emerald-400" />
-                                                        )}
-                                                    </span>
-                                                    <span>
-                                                        {formatDateTime(
-                                                            msg.updated_at,
-                                                        )}
-                                                    </span>
-                                                </div>
-                                            </button>
-                                        );
-                                    })}
+                                            <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                                                {msg.body_preview}
+                                            </p>
+
+                                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground/90">
+                                                <span className="inline-flex items-center gap-1">
+                                                    <catInfo.icon className="size-3" />
+                                                    {catInfo.label}
+                                                    {msg.sent_via_email && (
+                                                        <Mail className="ml-1 size-3 text-emerald-600 dark:text-emerald-400" />
+                                                    )}
+                                                </span>
+                                                <span>
+                                                    {formatDateTime(
+                                                        msg.updated_at,
+                                                    )}
+                                                </span>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        {messages.last_page > 1 && (
+                            <div className="flex items-center justify-between border-t border-border/50 px-5 py-3 text-xs text-muted-foreground">
+                                <span>
+                                    Page {messages.page} / {messages.last_page}
+                                </span>
+                                <div className="flex gap-2">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={messages.page <= 1}
+                                        onClick={() =>
+                                            applyFilters({
+                                                page: messages.page - 1,
+                                            })
+                                        }
+                                    >
+                                        Précédent
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={
+                                            messages.page >= messages.last_page
+                                        }
+                                        onClick={() =>
+                                            applyFilters({
+                                                page: messages.page + 1,
+                                            })
+                                        }
+                                    >
+                                        Suivant
+                                    </Button>
                                 </div>
-                            )}
+                            </div>
+                        )}
+                    </section>
 
-                            {messages.last_page > 1 && (
-                                <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
-                                    <span>
-                                        Page {messages.page} /{' '}
-                                        {messages.last_page}
-                                    </span>
-                                    <div className="flex gap-2">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            disabled={messages.page <= 1}
-                                            onClick={() =>
-                                                applyFilters({
-                                                    page: messages.page - 1,
-                                                })
-                                            }
-                                        >
-                                            Précédent
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            disabled={
-                                                messages.page >=
-                                                messages.last_page
-                                            }
-                                            onClick={() =>
-                                                applyFilters({
-                                                    page: messages.page + 1,
-                                                })
-                                            }
-                                        >
-                                            Suivant
-                                        </Button>
-                                    </div>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-
-                    {/* Right: Conversation Detail */}
-                    <Card className="lg:col-span-7">
+                    {/* Right: Email Reader & Conversation Thread */}
+                    <section className="flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-border/60 lg:col-span-7">
                         {!activeMessage ? (
-                            <CardContent className="flex h-full min-h-80 items-center justify-center p-8 text-center text-sm text-muted-foreground">
-                                Sélectionnez un message client pour le lire et y
-                                répondre.
-                            </CardContent>
+                            <div className="flex h-full min-h-80 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground">
+                                <Inbox className="size-8 text-muted-foreground/40" />
+                                <p>
+                                    Sélectionnez un message client pour le lire
+                                    et y répondre.
+                                </p>
+                            </div>
                         ) : (
                             <>
-                                <CardHeader className="border-b pb-4">
+                                {/* Conversation Header */}
+                                <div className="border-b border-border/50 px-6 py-4">
                                     <div className="flex flex-wrap items-start justify-between gap-3">
-                                        <div className="space-y-1">
+                                        <div className="min-w-0 flex-1 space-y-1.5">
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 <Badge
-                                                    variant="outline"
+                                                    variant="secondary"
                                                     className="text-[11px]"
                                                 >
                                                     {CATEGORY_META[
@@ -652,21 +601,18 @@ export default function AdminSupportIndex({
                                                     </Badge>
                                                 )}
                                                 {activeMessage.sent_via_email && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="border-emerald-500/40 text-[11px] text-emerald-700 dark:text-emerald-300"
-                                                    >
-                                                        <Mail className="mr-1 size-3" />
-                                                        Copie e-mail envoyée
-                                                    </Badge>
+                                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                                                        <Mail className="size-3" />
+                                                        Copie e-mail
+                                                    </span>
                                                 )}
                                             </div>
 
-                                            <CardTitle className="text-lg">
+                                            <h2 className="text-lg font-semibold tracking-tight">
                                                 {activeMessage.subject}
-                                            </CardTitle>
+                                            </h2>
 
-                                            <CardDescription className="text-xs">
+                                            <p className="text-xs text-muted-foreground">
                                                 De{' '}
                                                 <strong className="text-foreground">
                                                     {activeMessage.sender
@@ -681,7 +627,7 @@ export default function AdminSupportIndex({
                                                 {formatDateTime(
                                                     activeMessage.created_at,
                                                 )}
-                                            </CardDescription>
+                                            </p>
                                         </div>
 
                                         <div className="flex flex-wrap items-center gap-2">
@@ -712,49 +658,49 @@ export default function AdminSupportIndex({
 
                                             <Button
                                                 type="button"
-                                                variant="outline"
+                                                variant="ghost"
                                                 size="sm"
-                                                className="h-8 px-2.5 text-xs"
+                                                className="h-8 cursor-pointer px-2.5 text-xs"
                                                 onClick={handleToggleRead}
                                             >
                                                 <MailOpen className="mr-1.5 size-3.5" />
                                                 {activeMessage.is_unread
                                                     ? 'Marquer lu'
-                                                    : 'Marquer non lu'}
+                                                    : 'Non lu'}
                                             </Button>
 
                                             <Button
                                                 type="button"
-                                                variant="outline"
+                                                variant="ghost"
                                                 size="sm"
-                                                className="h-8 px-2 text-red-600 hover:text-red-700 dark:text-red-400"
+                                                className="h-8 cursor-pointer px-2 text-red-600 hover:bg-red-500/10 hover:text-red-700 dark:text-red-400"
                                                 onClick={() =>
                                                     setDeleteDialogOpen(true)
                                                 }
+                                                title="Supprimer cette conversation"
                                             >
                                                 <Trash2 className="size-3.5" />
                                             </Button>
                                         </div>
                                     </div>
-                                </CardHeader>
+                                </div>
 
-                                <CardContent className="space-y-4 pt-4">
-                                    {/* Original client message */}
-                                    <div className="rounded-xl border bg-muted/20 p-4 text-sm whitespace-pre-wrap">
+                                {/* Thread Body (soft borderless surfaces) */}
+                                <div className="flex-1 space-y-4 px-6 py-5">
+                                    <div className="rounded-xl bg-muted/40 p-4 text-sm leading-relaxed whitespace-pre-wrap">
                                         {activeMessage.body}
                                     </div>
 
-                                    {/* Replies */}
                                     {activeMessage.replies.length > 0 && (
                                         <div className="space-y-3">
                                             {activeMessage.replies.map(
                                                 (reply) => (
                                                     <div
                                                         key={reply.id}
-                                                        className={`rounded-xl border p-3.5 text-sm ${
+                                                        className={`rounded-xl p-4 text-sm ${
                                                             reply.is_admin_reply
-                                                                ? 'border-emerald-500/30 bg-emerald-500/5'
-                                                                : 'bg-muted/20'
+                                                                ? 'bg-emerald-500/8'
+                                                                : 'bg-muted/35'
                                                         }`}
                                                     >
                                                         <div className="mb-1.5 flex items-center justify-between text-xs">
@@ -774,7 +720,7 @@ export default function AdminSupportIndex({
                                                                 )}
                                                             </span>
                                                         </div>
-                                                        <p className="whitespace-pre-wrap">
+                                                        <p className="leading-relaxed whitespace-pre-wrap">
                                                             {reply.body}
                                                         </p>
                                                     </div>
@@ -786,9 +732,12 @@ export default function AdminSupportIndex({
                                     {/* Admin Reply Form */}
                                     <form
                                         onSubmit={handleReplySubmit}
-                                        className="space-y-3 border-t pt-4"
+                                        className="space-y-3 border-t border-border/50 pt-4"
                                     >
-                                        <Label htmlFor="admin-reply-body">
+                                        <Label
+                                            htmlFor="admin-reply-body"
+                                            className="text-xs font-semibold"
+                                        >
                                             Répondre au client
                                         </Label>
                                         <textarea
@@ -803,7 +752,7 @@ export default function AdminSupportIndex({
                                                 )
                                             }
                                             required
-                                            className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                            className="w-full rounded-xl bg-muted/35 px-3.5 py-2.5 text-sm ring-1 ring-border/60 transition outline-none focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring"
                                         />
                                         {replyForm.errors.body && (
                                             <p className="text-xs text-red-500">
@@ -847,6 +796,7 @@ export default function AdminSupportIndex({
                                                         type="button"
                                                         variant="outline"
                                                         size="sm"
+                                                        className="cursor-pointer"
                                                         onClick={() =>
                                                             handleStatusChange(
                                                                 'resolved',
@@ -860,6 +810,7 @@ export default function AdminSupportIndex({
                                                 <Button
                                                     type="submit"
                                                     size="sm"
+                                                    className="cursor-pointer"
                                                     disabled={
                                                         replyForm.processing
                                                     }
@@ -872,10 +823,10 @@ export default function AdminSupportIndex({
                                             </div>
                                         </div>
                                     </form>
-                                </CardContent>
+                                </div>
                             </>
                         )}
-                    </Card>
+                    </section>
                 </div>
             </div>
 

@@ -2,6 +2,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     Ban,
+    Bell,
     Calendar,
     CalendarClock,
     CheckCircle2,
@@ -12,11 +13,11 @@ import {
     Layers,
     MoreHorizontal,
     Pencil,
+    Radio,
     RotateCcw,
     Search,
     Settings2,
     ShieldAlert,
-    Smartphone,
     Trash2,
     UserPlus,
     Users,
@@ -28,6 +29,7 @@ import {
     update as updateAdminUser,
 } from '@/actions/App/Http/Controllers/Admin/AdminUserController';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
+import { FloatingSidePanel } from '@/components/floating-side-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -67,6 +69,7 @@ type AdminUserRow = {
     max_apps: number;
     max_storage_mb: number | null;
     max_connections_per_app: number;
+    max_push_devices_per_app: number;
     used_storage_bytes: number;
     expires_at: string | null;
     apps_count: number;
@@ -92,6 +95,13 @@ type UsersStats = {
     expired: number;
 };
 
+type DefaultUserQuotas = {
+    max_apps: number;
+    max_storage_mb: number | null;
+    max_connections_per_app: number;
+    max_push_devices_per_app: number;
+};
+
 type UsersFilters = {
     search: string;
     role: 'all' | 'client' | 'admin';
@@ -108,6 +118,12 @@ const STORAGE_PRESETS_MB = [
     { label: '1 Go', value: 1024 },
     { label: '5 Go', value: 5120 },
 ];
+
+const WS_CONNECTIONS_PRESETS = [10, 25, 50, 100, 250, 500];
+const PUSH_DEVICES_PRESETS = [10, 25, 50, 100, 500, 1000];
+
+const DEFAULT_WS_CONNECTIONS = 10;
+const DEFAULT_PUSH_DEVICES = 10;
 
 function formatBytes(bytes: number): string {
     if (!bytes || bytes <= 0) {
@@ -151,14 +167,20 @@ export default function AdminUsersIndex({
     users,
     stats,
     filters,
+    defaultQuotas,
 }: {
     users: PaginatedUsers;
     stats: UsersStats;
     filters: UsersFilters;
+    defaultQuotas?: DefaultUserQuotas;
 }) {
     const { auth } = usePage<{
         auth: Auth;
     }>().props;
+
+    const initialMaxApps = defaultQuotas?.max_apps ?? 1;
+    const initialStorageMb = defaultQuotas?.max_storage_mb ?? 100;
+    const initialStorageUnlimited = defaultQuotas?.max_storage_mb === null;
 
     const [searchInput, setSearchInput] = useState(filters.search ?? '');
     const [roleFilter, setRoleFilter] = useState<UsersFilters['role']>(
@@ -243,6 +265,7 @@ export default function AdminUsersIndex({
         );
     }
 
+    const [createPanelOpen, setCreatePanelOpen] = useState(false);
     const [userToToggle, setUserToToggle] = useState<AdminUserRow | null>(null);
     const [userToDelete, setUserToDelete] = useState<AdminUserRow | null>(null);
     const [userToEditProfile, setUserToEditProfile] =
@@ -250,31 +273,44 @@ export default function AdminUsersIndex({
     const [userToEditQuota, setUserToEditQuota] = useState<AdminUserRow | null>(
         null,
     );
+
     const editProfileForm = useForm({
         name: '',
         email: '',
     });
+
     const [quotaMaxApps, setQuotaMaxApps] = useState<number>(1);
     const [quotaMaxConnectionsPerApp, setQuotaMaxConnectionsPerApp] =
-        useState<number>(100);
+        useState<number>(DEFAULT_WS_CONNECTIONS);
+    const [quotaMaxPushDevicesPerApp, setQuotaMaxPushDevicesPerApp] =
+        useState<number>(DEFAULT_PUSH_DEVICES);
     const [quotaUnlimitedStorage, setQuotaUnlimitedStorage] =
         useState<boolean>(false);
     const [quotaMaxStorageMb, setQuotaMaxStorageMb] = useState<number>(100);
     const [quotaInfinite, setQuotaInfinite] = useState<boolean>(true);
     const [quotaExpiresAt, setQuotaExpiresAt] = useState<string>('');
+    const [savingQuota, setSavingQuota] = useState<boolean>(false);
+
     const [createInfinite, setCreateInfinite] = useState<boolean>(true);
     const [createUnlimitedStorage, setCreateUnlimitedStorage] =
-        useState<boolean>(false);
+        useState<boolean>(initialStorageUnlimited);
 
     const form = useForm({
         name: '',
         email: '',
         password: '',
         is_admin: false,
-        max_apps: 1,
-        max_storage_mb: 100 as number | null,
+        max_apps: initialMaxApps,
+        max_storage_mb: initialStorageMb as number | null,
+        max_connections_per_app: DEFAULT_WS_CONNECTIONS,
+        max_push_devices_per_app: DEFAULT_PUSH_DEVICES,
         expires_at: '' as string,
     });
+
+    function openCreatePanel() {
+        form.clearErrors();
+        setCreatePanelOpen(true);
+    }
 
     function handleCreateUser(e: FormEvent) {
         e.preventDefault();
@@ -284,14 +320,32 @@ export default function AdminUsersIndex({
             max_storage_mb: createUnlimitedStorage
                 ? null
                 : Math.max(1, Number(data.max_storage_mb) || 100),
+            max_connections_per_app: Math.max(
+                1,
+                Math.min(
+                    10000,
+                    Number(data.max_connections_per_app) ||
+                        DEFAULT_WS_CONNECTIONS,
+                ),
+            ),
+            max_push_devices_per_app: Math.max(
+                1,
+                Math.min(
+                    100000,
+                    Number(data.max_push_devices_per_app) ||
+                        DEFAULT_PUSH_DEVICES,
+                ),
+            ),
             expires_at:
                 createInfinite || !data.expires_at ? null : data.expires_at,
         }));
         form.post('/admin/users', {
+            preserveScroll: true,
             onSuccess: () => {
                 form.reset();
                 setCreateInfinite(true);
-                setCreateUnlimitedStorage(false);
+                setCreateUnlimitedStorage(initialStorageUnlimited);
+                setCreatePanelOpen(false);
             },
         });
     }
@@ -318,10 +372,15 @@ export default function AdminUsersIndex({
         });
     }
 
-    function openQuotaModal(user: AdminUserRow) {
+    function openQuotaPanel(user: AdminUserRow) {
         setUserToEditQuota(user);
         setQuotaMaxApps(user.max_apps ?? 1);
-        setQuotaMaxConnectionsPerApp(user.max_connections_per_app ?? 100);
+        setQuotaMaxConnectionsPerApp(
+            user.max_connections_per_app ?? DEFAULT_WS_CONNECTIONS,
+        );
+        setQuotaMaxPushDevicesPerApp(
+            user.max_push_devices_per_app ?? DEFAULT_PUSH_DEVICES,
+        );
         if (user.max_storage_mb === null || user.max_storage_mb === undefined) {
             setQuotaUnlimitedStorage(true);
             setQuotaMaxStorageMb(100);
@@ -343,13 +402,26 @@ export default function AdminUsersIndex({
         if (!userToEditQuota) {
             return;
         }
+        setSavingQuota(true);
         router.patch(
             `/admin/users/${userToEditQuota.id}/quota`,
             {
                 max_apps: Math.max(1, Number(quotaMaxApps) || 1),
                 max_connections_per_app: Math.max(
                     1,
-                    Math.min(10000, Number(quotaMaxConnectionsPerApp) || 100),
+                    Math.min(
+                        10000,
+                        Number(quotaMaxConnectionsPerApp) ||
+                            DEFAULT_WS_CONNECTIONS,
+                    ),
+                ),
+                max_push_devices_per_app: Math.max(
+                    1,
+                    Math.min(
+                        100000,
+                        Number(quotaMaxPushDevicesPerApp) ||
+                            DEFAULT_PUSH_DEVICES,
+                    ),
                 ),
                 max_storage_mb: quotaUnlimitedStorage
                     ? null
@@ -360,6 +432,7 @@ export default function AdminUsersIndex({
             {
                 preserveScroll: true,
                 onSuccess: () => setUserToEditQuota(null),
+                onFinish: () => setSavingQuota(false),
             },
         );
     }
@@ -388,6 +461,7 @@ export default function AdminUsersIndex({
         <>
             <Head title="Gestion des Clients — Administration Zenbase" />
             <div className="flex flex-1 flex-col gap-6 p-6">
+                {/* Header */}
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
                         <div className="flex items-center gap-2">
@@ -401,309 +475,67 @@ export default function AdminUsersIndex({
                             Expirations
                         </h1>
                         <p className="text-sm text-muted-foreground">
-                            Créez un compte client, filtrez les utilisateurs,
-                            définissez leurs quotas d&apos;applications, de
-                            stockage et d&apos;expiration.
+                            Créez un compte client, filtrez les utilisateurs et
+                            pilotez leurs quotas d&apos;applications, de
+                            stockage, de connexions WS/SSE et d&apos;appareils
+                            Push.
                         </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="rounded-lg bg-card px-3 py-1.5 font-medium shadow-xs">
-                            Total :{' '}
-                            <strong className="font-mono">{stats.total}</strong>
-                        </span>
-                        <span className="rounded-lg bg-emerald-500/10 px-3 py-1.5 font-medium text-emerald-700 dark:text-emerald-300">
-                            Actifs :{' '}
-                            <strong className="font-mono">
-                                {stats.active}
-                            </strong>
-                        </span>
-                        <span className="rounded-lg bg-red-500/10 px-3 py-1.5 font-medium text-red-700 dark:text-red-300">
-                            Suspendus :{' '}
-                            <strong className="font-mono">
-                                {stats.suspended}
-                            </strong>
-                        </span>
-                        <span className="rounded-lg bg-amber-500/10 px-3 py-1.5 font-medium text-amber-700 dark:text-amber-300">
-                            Admins :{' '}
-                            <strong className="font-mono">
-                                {stats.admins}
-                            </strong>
-                        </span>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="rounded-lg bg-card px-3 py-1.5 font-medium shadow-xs">
+                                Total :{' '}
+                                <strong className="font-mono">
+                                    {stats.total}
+                                </strong>
+                            </span>
+                            <span className="rounded-lg bg-emerald-500/10 px-3 py-1.5 font-medium text-emerald-700 dark:text-emerald-300">
+                                Actifs :{' '}
+                                <strong className="font-mono">
+                                    {stats.active}
+                                </strong>
+                            </span>
+                            <span className="rounded-lg bg-red-500/10 px-3 py-1.5 font-medium text-red-700 dark:text-red-300">
+                                Suspendus :{' '}
+                                <strong className="font-mono">
+                                    {stats.suspended}
+                                </strong>
+                            </span>
+                            <span className="rounded-lg bg-amber-500/10 px-3 py-1.5 font-medium text-amber-700 dark:text-amber-300">
+                                Admins :{' '}
+                                <strong className="font-mono">
+                                    {stats.admins}
+                                </strong>
+                            </span>
+                        </div>
+
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={openCreatePanel}
+                            className="cursor-pointer"
+                        >
+                            <UserPlus className="mr-1.5 size-4" />
+                            Créer un client
+                        </Button>
                     </div>
                 </div>
 
-                <div className="grid gap-6 lg:grid-cols-3">
-                    {/* Create Client Form */}
-                    <Card className="lg:col-span-1">
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <UserPlus className="size-4 text-emerald-600" />
-                                Créer un Client Manuellement
-                            </CardTitle>
-                            <CardDescription>
-                                Ajoutez un développeur avec son quota
-                                d&apos;applications et sa durée de validité
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <form
-                                onSubmit={handleCreateUser}
-                                className="space-y-4"
-                            >
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="name">Nom complet</Label>
-                                    <Input
-                                        id="name"
-                                        value={form.data.name}
-                                        onChange={(e) =>
-                                            form.setData('name', e.target.value)
-                                        }
-                                        placeholder="Ex: Marie Curie"
-                                        required
-                                    />
-                                    {form.errors.name && (
-                                        <p className="text-xs text-red-500">
-                                            {form.errors.name}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="email">
-                                        Adresse e-mail
-                                    </Label>
-                                    <Input
-                                        id="email"
-                                        type="email"
-                                        value={form.data.email}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'email',
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="client@exemple.com"
-                                        required
-                                    />
-                                    {form.errors.email && (
-                                        <p className="text-xs text-red-500">
-                                            {form.errors.email}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="password">
-                                        Mot de passe initial
-                                    </Label>
-                                    <Input
-                                        id="password"
-                                        type="password"
-                                        value={form.data.password}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'password',
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="Minimum 8 caractères"
-                                        required
-                                    />
-                                    {form.errors.password && (
-                                        <p className="text-xs text-red-500">
-                                            {form.errors.password}
-                                        </p>
-                                    )}
-                                </div>
-
-                                {!form.data.is_admin && (
-                                    <div className="space-y-3 rounded-xl bg-muted/40 p-3.5">
-                                        <div className="space-y-1.5">
-                                            <Label
-                                                htmlFor="max_apps"
-                                                className="flex items-center justify-between text-xs"
-                                            >
-                                                <span>
-                                                    Nombre max
-                                                    d&apos;applications
-                                                </span>
-                                                <span className="font-mono text-[11px] text-muted-foreground">
-                                                    Défaut : 1
-                                                </span>
-                                            </Label>
-                                            <Input
-                                                id="max_apps"
-                                                type="number"
-                                                min={1}
-                                                max={1000}
-                                                value={form.data.max_apps}
-                                                onChange={(e) =>
-                                                    form.setData(
-                                                        'max_apps',
-                                                        Math.max(
-                                                            1,
-                                                            Number(
-                                                                e.target.value,
-                                                            ) || 1,
-                                                        ),
-                                                    )
-                                                }
-                                                className="h-8 font-mono text-xs"
-                                            />
-                                        </div>
-
-                                        <div className="space-y-1.5">
-                                            <div className="flex items-center justify-between">
-                                                <Label
-                                                    htmlFor="max_storage_mb"
-                                                    className="text-xs"
-                                                >
-                                                    Stockage max (Mo)
-                                                </Label>
-                                                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={
-                                                            createUnlimitedStorage
-                                                        }
-                                                        onChange={(e) =>
-                                                            setCreateUnlimitedStorage(
-                                                                e.target
-                                                                    .checked,
-                                                            )
-                                                        }
-                                                        className="size-3.5 rounded"
-                                                    />
-                                                    <span>Illimité</span>
-                                                </label>
-                                            </div>
-                                            {!createUnlimitedStorage && (
-                                                <Input
-                                                    id="max_storage_mb"
-                                                    type="number"
-                                                    min={1}
-                                                    max={1048576}
-                                                    value={
-                                                        form.data
-                                                            .max_storage_mb ??
-                                                        100
-                                                    }
-                                                    onChange={(e) =>
-                                                        form.setData(
-                                                            'max_storage_mb',
-                                                            Math.max(
-                                                                1,
-                                                                Number(
-                                                                    e.target
-                                                                        .value,
-                                                                ) || 1,
-                                                            ),
-                                                        )
-                                                    }
-                                                    className="h-8 font-mono text-xs"
-                                                />
-                                            )}
-                                        </div>
-
-                                        <div className="space-y-1.5">
-                                            <div className="flex items-center justify-between">
-                                                <Label className="text-xs">
-                                                    Expiration du compte
-                                                </Label>
-                                                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={createInfinite}
-                                                        onChange={(e) =>
-                                                            setCreateInfinite(
-                                                                e.target
-                                                                    .checked,
-                                                            )
-                                                        }
-                                                        className="size-3.5 rounded"
-                                                    />
-                                                    <span>
-                                                        À l&apos;infini (défaut)
-                                                    </span>
-                                                </label>
-                                            </div>
-                                            {!createInfinite && (
-                                                <Input
-                                                    type="datetime-local"
-                                                    value={form.data.expires_at}
-                                                    onChange={(e) =>
-                                                        form.setData(
-                                                            'expires_at',
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                    className="h-8 font-mono text-xs"
-                                                    required={!createInfinite}
-                                                />
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-
-                                <div className="flex items-center gap-2 pt-1">
-                                    <input
-                                        id="is_admin"
-                                        type="checkbox"
-                                        checked={form.data.is_admin}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'is_admin',
-                                                e.target.checked,
-                                            )
-                                        }
-                                        className="size-4 rounded border-zinc-300"
-                                    />
-                                    <Label
-                                        htmlFor="is_admin"
-                                        className="text-xs font-normal"
-                                    >
-                                        Accorder les privilèges Super-Admin
-                                    </Label>
-                                </div>
-
-                                {form.data.is_admin && (
-                                    <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
-                                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                                        <span>
-                                            Un compte Super-Admin supervise
-                                            toute la plateforme Zenbase et ne
-                                            crée pas d&apos;applications
-                                            clientes.
-                                        </span>
-                                    </div>
-                                )}
-
-                                <Button
-                                    type="submit"
-                                    className="w-full"
-                                    disabled={form.processing}
-                                >
-                                    {form.processing
-                                        ? 'Création...'
-                                        : 'Créer le compte'}
-                                </Button>
-                            </form>
-                        </CardContent>
-                    </Card>
-
-                    {/* Users Table */}
-                    <Card className="lg:col-span-2">
+                {/* Main Column Layout: Full-width Registered Users List */}
+                <div className="flex flex-col gap-6">
+                    <Card>
                         <CardHeader className="space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <CardTitle className="flex items-center gap-2 text-base">
-                                        <Users className="size-4" />
+                                        <Users className="size-4 text-emerald-600 dark:text-emerald-400" />
                                         Utilisateurs Inscrits ({users.total})
                                     </CardTitle>
                                     <CardDescription>
                                         Liste filtrable et paginée des
-                                        développeurs, quotas et expirations
+                                        développeurs, quotas, limites temps réel
+                                        &amp; Push et expirations
                                     </CardDescription>
                                 </div>
                                 {hasActiveFilters && (
@@ -723,7 +555,7 @@ export default function AdminUsersIndex({
                                 onSubmit={handleFilterSubmit}
                                 className="flex flex-wrap items-center gap-2"
                             >
-                                <div className="relative min-w-[200px] flex-1">
+                                <div className="relative min-w-[220px] flex-1">
                                     <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
                                     <Input
                                         value={searchInput}
@@ -831,6 +663,7 @@ export default function AdminUsersIndex({
                                 </Button>
                             </form>
                         </CardHeader>
+
                         <CardContent className="space-y-4">
                             {users.items.length === 0 ? (
                                 <div className="rounded-xl bg-muted/40 py-12 text-center text-sm text-muted-foreground">
@@ -842,14 +675,20 @@ export default function AdminUsersIndex({
                                     <table className="w-full text-left text-sm">
                                         <thead>
                                             <tr className="border-b border-border/60 text-xs text-muted-foreground uppercase">
-                                                <th className="pb-3 font-medium">
+                                                <th className="pr-4 pb-3 font-medium">
                                                     Utilisateur
                                                 </th>
-                                                <th className="pb-3 font-medium">
+                                                <th className="pr-4 pb-3 font-medium">
                                                     Statut &amp; Expiration
                                                 </th>
-                                                <th className="pb-3 font-medium">
-                                                    Quota Apps / Appels
+                                                <th className="pr-4 pb-3 font-medium">
+                                                    Apps &amp; Activité
+                                                </th>
+                                                <th className="pr-4 pb-3 font-medium">
+                                                    Stockage
+                                                </th>
+                                                <th className="pr-4 pb-3 font-medium">
+                                                    WS/SSE &amp; Push
                                                 </th>
                                                 <th className="pb-3 text-right font-medium">
                                                     Actions
@@ -860,14 +699,29 @@ export default function AdminUsersIndex({
                                             {users.items.map((user) => {
                                                 const isSelf =
                                                     auth.user.id === user.id;
+                                                const storageRatio =
+                                                    user.max_storage_mb !== null
+                                                        ? Math.min(
+                                                              100,
+                                                              Math.round(
+                                                                  ((user.used_storage_bytes ??
+                                                                      0) /
+                                                                      (user.max_storage_mb *
+                                                                          1024 *
+                                                                          1024)) *
+                                                                      100,
+                                                              ),
+                                                          )
+                                                        : 0;
 
                                                 return (
                                                     <tr
                                                         key={user.id}
-                                                        className="hover:bg-muted/40"
+                                                        className="transition-colors hover:bg-muted/40"
                                                     >
-                                                        <td className="py-3">
-                                                            <div className="flex items-center gap-2 font-semibold">
+                                                        {/* Col 1: Utilisateur */}
+                                                        <td className="py-3.5 pr-4">
+                                                            <div className="flex flex-wrap items-center gap-2 font-semibold">
                                                                 <span>
                                                                     {user.name}
                                                                 </span>
@@ -884,14 +738,15 @@ export default function AdminUsersIndex({
                                                                     </Badge>
                                                                 )}
                                                             </div>
-                                                            <div className="text-xs text-muted-foreground">
+                                                            <div className="mt-0.5 text-xs text-muted-foreground">
                                                                 {user.email}
                                                             </div>
                                                             {user.created_at && (
-                                                                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground/80">
+                                                                <div className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground/80">
                                                                     <Calendar className="size-3" />
                                                                     <span>
-                                                                        Créé le{' '}
+                                                                        Inscrit
+                                                                        le{' '}
                                                                         {new Date(
                                                                             user.created_at,
                                                                         ).toLocaleDateString(
@@ -901,8 +756,10 @@ export default function AdminUsersIndex({
                                                                 </div>
                                                             )}
                                                         </td>
-                                                        <td className="py-3">
-                                                            <div className="flex flex-col gap-1">
+
+                                                        {/* Col 2: Statut & Expiration */}
+                                                        <td className="py-3.5 pr-4">
+                                                            <div className="flex flex-col gap-1.5">
                                                                 <div>
                                                                     {user.is_suspended ? (
                                                                         <Badge variant="destructive">
@@ -939,7 +796,9 @@ export default function AdminUsersIndex({
                                                                 )}
                                                             </div>
                                                         </td>
-                                                        <td className="py-3 text-xs">
+
+                                                        {/* Col 3: Apps & Activité */}
+                                                        <td className="py-3.5 pr-4 text-xs">
                                                             {user.is_admin ? (
                                                                 <span className="text-muted-foreground">
                                                                     Supervision
@@ -947,8 +806,8 @@ export default function AdminUsersIndex({
                                                                 </span>
                                                             ) : (
                                                                 <div className="space-y-1">
-                                                                    <div className="flex items-center gap-1 font-mono font-medium">
-                                                                        <Layers className="size-3.5 text-emerald-600" />
+                                                                    <div className="flex items-center gap-1.5 font-mono font-medium">
+                                                                        <Layers className="size-3.5 text-emerald-600 dark:text-emerald-400" />
                                                                         <span>
                                                                             {
                                                                                 user.apps_count
@@ -959,8 +818,27 @@ export default function AdminUsersIndex({
                                                                             app(s)
                                                                         </span>
                                                                     </div>
-                                                                    <div className="flex items-center gap-1 font-mono text-[11px]">
-                                                                        <HardDrive className="size-3 text-amber-500" />
+                                                                    <div className="font-mono text-[11px] text-muted-foreground">
+                                                                        {user.total_api_calls.toLocaleString(
+                                                                            'fr-FR',
+                                                                        )}{' '}
+                                                                        appels
+                                                                        API
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </td>
+
+                                                        {/* Col 4: Stockage */}
+                                                        <td className="py-3.5 pr-4 text-xs">
+                                                            {user.is_admin ? (
+                                                                <span className="text-muted-foreground">
+                                                                    —
+                                                                </span>
+                                                            ) : (
+                                                                <div className="space-y-1.5">
+                                                                    <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                                                                        <HardDrive className="size-3.5 text-amber-500" />
                                                                         <span>
                                                                             {formatBytes(
                                                                                 user.used_storage_bytes ??
@@ -977,42 +855,59 @@ export default function AdminUsersIndex({
                                                                         <div className="h-1.5 w-32 overflow-hidden rounded-full bg-muted">
                                                                             <div
                                                                                 className={`h-full rounded-full transition-all ${
-                                                                                    (user.used_storage_bytes ??
-                                                                                        0) /
-                                                                                        (user.max_storage_mb *
-                                                                                            1024 *
-                                                                                            1024) >=
-                                                                                    0.9
+                                                                                    storageRatio >=
+                                                                                    90
                                                                                         ? 'bg-red-500'
                                                                                         : 'bg-emerald-500'
                                                                                 }`}
                                                                                 style={{
-                                                                                    width: `${Math.min(100, Math.round(((user.used_storage_bytes ?? 0) / (user.max_storage_mb * 1024 * 1024)) * 100))}%`,
+                                                                                    width: `${storageRatio}%`,
                                                                                 }}
                                                                             />
                                                                         </div>
                                                                     )}
-                                                                    <div className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
-                                                                        <Smartphone className="size-3 text-blue-500" />
+                                                                </div>
+                                                            )}
+                                                        </td>
+
+                                                        {/* Col 5: WS/SSE & Push */}
+                                                        <td className="py-3.5 pr-4 text-xs">
+                                                            {user.is_admin ? (
+                                                                <span className="text-muted-foreground">
+                                                                    —
+                                                                </span>
+                                                            ) : (
+                                                                <div className="space-y-1 font-mono text-[11px]">
+                                                                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                                                                        <Radio className="size-3.5 text-blue-500" />
                                                                         <span>
                                                                             {(
                                                                                 user.max_connections_per_app ??
-                                                                                100
+                                                                                DEFAULT_WS_CONNECTIONS
                                                                             ).toLocaleString(
                                                                                 'fr-FR',
                                                                             )}{' '}
-                                                                            conn./app
+                                                                            WS/SSE
                                                                         </span>
                                                                     </div>
-                                                                    <div className="text-[11px] text-muted-foreground">
-                                                                        {user.total_api_calls.toLocaleString()}{' '}
-                                                                        appels
-                                                                        API
+                                                                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                                                                        <Bell className="size-3.5 text-violet-500" />
+                                                                        <span>
+                                                                            {(
+                                                                                user.max_push_devices_per_app ??
+                                                                                DEFAULT_PUSH_DEVICES
+                                                                            ).toLocaleString(
+                                                                                'fr-FR',
+                                                                            )}{' '}
+                                                                            Push/app
+                                                                        </span>
                                                                     </div>
                                                                 </div>
                                                             )}
                                                         </td>
-                                                        <td className="py-3 text-right">
+
+                                                        {/* Col 6: Actions */}
+                                                        <td className="py-3.5 text-right">
                                                             <div className="flex items-center justify-end gap-2">
                                                                 {isSelf && (
                                                                     <span className="text-xs text-muted-foreground">
@@ -1027,7 +922,7 @@ export default function AdminUsersIndex({
                                                                             type="button"
                                                                             size="icon"
                                                                             variant="ghost"
-                                                                            className="size-8"
+                                                                            className="size-8 cursor-pointer"
                                                                             aria-label={`Actions pour ${user.name}`}
                                                                             title="Actions utilisateur"
                                                                         >
@@ -1036,7 +931,7 @@ export default function AdminUsersIndex({
                                                                     </DropdownMenuTrigger>
                                                                     <DropdownMenuContent
                                                                         align="end"
-                                                                        className="w-52"
+                                                                        className="w-56"
                                                                     >
                                                                         <DropdownMenuLabel className="truncate text-xs font-medium text-muted-foreground">
                                                                             {
@@ -1065,14 +960,15 @@ export default function AdminUsersIndex({
                                                                                     <DropdownMenuItem
                                                                                         className="cursor-pointer"
                                                                                         onSelect={() =>
-                                                                                            openQuotaModal(
+                                                                                            openQuotaPanel(
                                                                                                 user,
                                                                                             )
                                                                                         }
                                                                                     >
                                                                                         <Settings2 className="size-4 text-emerald-600 dark:text-emerald-400" />
                                                                                         <span>
-                                                                                            Quota
+                                                                                            Quotas,
+                                                                                            Connexions
                                                                                             &amp;
                                                                                             Expiration
                                                                                         </span>
@@ -1108,14 +1004,15 @@ export default function AdminUsersIndex({
                                                                                 </DropdownMenuItem>
                                                                                 <DropdownMenuSeparator />
                                                                                 <DropdownMenuItem
-                                                                                    className="cursor-pointer text-red-600 focus:bg-red-500/10 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400"
+                                                                                    variant="destructive"
+                                                                                    className="cursor-pointer"
                                                                                     onSelect={() =>
                                                                                         setUserToDelete(
                                                                                             user,
                                                                                         )
                                                                                     }
                                                                                 >
-                                                                                    <Trash2 className="size-4 text-red-600 dark:text-red-400" />
+                                                                                    <Trash2 className="size-4" />
                                                                                     <span>
                                                                                         Supprimer
                                                                                         le
@@ -1136,17 +1033,20 @@ export default function AdminUsersIndex({
                                 </div>
                             )}
 
-                            {/* Pagination Controls */}
-                            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
+                            {/* Pagination Footer */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
                                 <span>
                                     {users.total === 0 ? (
-                                        '0 utilisateur'
+                                        '0 résultat'
                                     ) : (
                                         <>
-                                            Affichage{' '}
+                                            Affichage de{' '}
                                             <strong className="font-mono text-foreground">
-                                                {users.from ?? 1}–
-                                                {users.to ?? users.items.length}
+                                                {users.from ?? 0}
+                                            </strong>{' '}
+                                            à{' '}
+                                            <strong className="font-mono text-foreground">
+                                                {users.to ?? 0}
                                             </strong>{' '}
                                             sur{' '}
                                             <strong className="font-mono text-foreground">
@@ -1194,6 +1094,644 @@ export default function AdminUsersIndex({
                     </Card>
                 </div>
             </div>
+
+            {/* Floating Side Panel: Créer un Client Manuellement */}
+            <FloatingSidePanel
+                open={createPanelOpen}
+                onOpenChange={setCreatePanelOpen}
+                storageKey="admin-create-user"
+                defaultWidth={520}
+                icon={<UserPlus className="size-4" />}
+                title="Créer un Client Manuellement"
+                description="Ajoutez un développeur avec ses quotas d'applications, de stockage, de connexions WS/SSE, d'appareils Push et sa durée de validité."
+                footer={
+                    <>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setCreatePanelOpen(false)}
+                        >
+                            Annuler
+                        </Button>
+                        <Button
+                            type="submit"
+                            form="admin-create-user-form"
+                            disabled={form.processing}
+                        >
+                            {form.processing
+                                ? 'Création...'
+                                : 'Créer le compte'}
+                        </Button>
+                    </>
+                }
+            >
+                <form
+                    id="admin-create-user-form"
+                    onSubmit={handleCreateUser}
+                    className="space-y-4"
+                >
+                    <div className="space-y-1.5">
+                        <Label htmlFor="name">Nom complet</Label>
+                        <Input
+                            id="name"
+                            value={form.data.name}
+                            onChange={(e) =>
+                                form.setData('name', e.target.value)
+                            }
+                            placeholder="Ex: Marie Curie"
+                            required
+                        />
+                        {form.errors.name && (
+                            <p className="text-xs text-red-500">
+                                {form.errors.name}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="email">Adresse e-mail</Label>
+                        <Input
+                            id="email"
+                            type="email"
+                            value={form.data.email}
+                            onChange={(e) =>
+                                form.setData('email', e.target.value)
+                            }
+                            placeholder="client@exemple.com"
+                            required
+                        />
+                        {form.errors.email && (
+                            <p className="text-xs text-red-500">
+                                {form.errors.email}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="password">Mot de passe initial</Label>
+                        <Input
+                            id="password"
+                            type="password"
+                            value={form.data.password}
+                            onChange={(e) =>
+                                form.setData('password', e.target.value)
+                            }
+                            placeholder="Minimum 8 caractères"
+                            required
+                        />
+                        {form.errors.password && (
+                            <p className="text-xs text-red-500">
+                                {form.errors.password}
+                            </p>
+                        )}
+                    </div>
+
+                    {!form.data.is_admin && (
+                        <div className="space-y-4 rounded-xl bg-muted/40 p-4">
+                            <div className="space-y-1.5">
+                                <Label
+                                    htmlFor="max_apps"
+                                    className="flex items-center justify-between text-xs font-semibold"
+                                >
+                                    <span>Nombre max d&apos;applications</span>
+                                    <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                                        Défaut : {initialMaxApps}
+                                    </span>
+                                </Label>
+                                <Input
+                                    id="max_apps"
+                                    type="number"
+                                    min={1}
+                                    max={1000}
+                                    value={form.data.max_apps}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'max_apps',
+                                            Math.max(
+                                                1,
+                                                Number(e.target.value) || 1,
+                                            ),
+                                        )
+                                    }
+                                    className="h-8 font-mono text-xs"
+                                />
+                            </div>
+
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                    <Label
+                                        htmlFor="create-max-connections"
+                                        className="flex items-center justify-between text-xs font-semibold"
+                                    >
+                                        <span>Connexions WS/SSE</span>
+                                        <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                            Défaut : {DEFAULT_WS_CONNECTIONS}
+                                        </span>
+                                    </Label>
+                                    <Input
+                                        id="create-max-connections"
+                                        type="number"
+                                        min={1}
+                                        max={10000}
+                                        value={
+                                            form.data.max_connections_per_app
+                                        }
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'max_connections_per_app',
+                                                Math.max(
+                                                    1,
+                                                    Math.min(
+                                                        10000,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 1,
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                        className="h-8 font-mono text-xs"
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label
+                                        htmlFor="create-max-push-devices"
+                                        className="flex items-center justify-between text-xs font-semibold"
+                                    >
+                                        <span>Appareils Push / app</span>
+                                        <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                            Défaut : {DEFAULT_PUSH_DEVICES}
+                                        </span>
+                                    </Label>
+                                    <Input
+                                        id="create-max-push-devices"
+                                        type="number"
+                                        min={1}
+                                        max={100000}
+                                        value={
+                                            form.data.max_push_devices_per_app
+                                        }
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'max_push_devices_per_app',
+                                                Math.max(
+                                                    1,
+                                                    Math.min(
+                                                        100000,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 1,
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                        className="h-8 font-mono text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                    <Label
+                                        htmlFor="max_storage_mb"
+                                        className="text-xs font-semibold"
+                                    >
+                                        Stockage max (Mo)
+                                    </Label>
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+                                        <input
+                                            type="checkbox"
+                                            checked={createUnlimitedStorage}
+                                            onChange={(e) =>
+                                                setCreateUnlimitedStorage(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="size-3.5 rounded"
+                                        />
+                                        <span>Illimité</span>
+                                    </label>
+                                </div>
+                                {!createUnlimitedStorage && (
+                                    <Input
+                                        id="max_storage_mb"
+                                        type="number"
+                                        min={1}
+                                        max={1048576}
+                                        value={form.data.max_storage_mb ?? 100}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'max_storage_mb',
+                                                Math.max(
+                                                    1,
+                                                    Number(e.target.value) || 1,
+                                                ),
+                                            )
+                                        }
+                                        className="h-8 font-mono text-xs"
+                                    />
+                                )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-xs font-semibold">
+                                        Expiration du compte
+                                    </Label>
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+                                        <input
+                                            type="checkbox"
+                                            checked={createInfinite}
+                                            onChange={(e) =>
+                                                setCreateInfinite(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="size-3.5 rounded"
+                                        />
+                                        <span>À l&apos;infini (défaut)</span>
+                                    </label>
+                                </div>
+                                {!createInfinite && (
+                                    <Input
+                                        type="datetime-local"
+                                        value={form.data.expires_at}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'expires_at',
+                                                e.target.value,
+                                            )
+                                        }
+                                        className="h-8 font-mono text-xs"
+                                        required={!createInfinite}
+                                    />
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex items-center gap-2 pt-1">
+                        <input
+                            id="is_admin"
+                            type="checkbox"
+                            checked={form.data.is_admin}
+                            onChange={(e) =>
+                                form.setData('is_admin', e.target.checked)
+                            }
+                            className="size-4 rounded border-zinc-300"
+                        />
+                        <Label
+                            htmlFor="is_admin"
+                            className="cursor-pointer text-xs font-normal"
+                        >
+                            Accorder les privilèges Super-Admin
+                        </Label>
+                    </div>
+
+                    {form.data.is_admin && (
+                        <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                            <span>
+                                Un compte Super-Admin supervise toute la
+                                plateforme Zenbase et ne crée pas
+                                d&apos;applications clientes.
+                            </span>
+                        </div>
+                    )}
+                </form>
+            </FloatingSidePanel>
+
+            {/* Floating Side Panel: Quotas, Connexions & Expiration */}
+            <FloatingSidePanel
+                open={userToEditQuota !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setUserToEditQuota(null);
+                    }
+                }}
+                storageKey="admin-user-quotas"
+                defaultWidth={560}
+                icon={<Settings2 className="size-4" />}
+                title={`Quotas, Connexions & Expiration — ${userToEditQuota?.name ?? ''}`}
+                description={
+                    <>
+                        Définissez les limites de ressources pour{' '}
+                        <span className="font-mono">
+                            {userToEditQuota?.email}
+                        </span>{' '}
+                        (applications, connexions WS/SSE, appareils Push,
+                        stockage et expiration).
+                    </>
+                }
+                footer={
+                    <>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setUserToEditQuota(null)}
+                        >
+                            Annuler
+                        </Button>
+                        <Button
+                            type="submit"
+                            form="admin-edit-quota-form"
+                            disabled={savingQuota}
+                        >
+                            {savingQuota ? 'Enregistrement...' : 'Enregistrer'}
+                        </Button>
+                    </>
+                }
+            >
+                <form
+                    id="admin-edit-quota-form"
+                    onSubmit={handleSaveQuota}
+                    className="space-y-4"
+                >
+                    <div className="space-y-1.5 rounded-xl bg-muted/40 p-4">
+                        <Label
+                            htmlFor="edit-max-apps"
+                            className="text-xs font-semibold"
+                        >
+                            Nombre maximal d&apos;applications
+                        </Label>
+                        <Input
+                            id="edit-max-apps"
+                            type="number"
+                            min={1}
+                            max={1000}
+                            value={quotaMaxApps}
+                            onChange={(e) =>
+                                setQuotaMaxApps(
+                                    Math.max(1, Number(e.target.value) || 1),
+                                )
+                            }
+                            className="font-mono text-xs"
+                            required
+                        />
+                        <p className="text-[11px] text-muted-foreground">
+                            Actuellement : {userToEditQuota?.apps_count ?? 0}{' '}
+                            application(s) créée(s).
+                        </p>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {/* Plafond WS/SSE */}
+                        <div className="space-y-2 rounded-xl bg-muted/40 p-4">
+                            <Label
+                                htmlFor="edit-max-connections"
+                                className="flex items-center justify-between text-xs font-semibold"
+                            >
+                                <span className="flex items-center gap-1.5">
+                                    <Radio className="size-3.5 text-blue-500" />
+                                    Connexions WS/SSE max
+                                </span>
+                                <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                    Défaut : {DEFAULT_WS_CONNECTIONS}
+                                </span>
+                            </Label>
+                            <Input
+                                id="edit-max-connections"
+                                type="number"
+                                min={1}
+                                max={10000}
+                                value={quotaMaxConnectionsPerApp}
+                                onChange={(e) =>
+                                    setQuotaMaxConnectionsPerApp(
+                                        Math.max(
+                                            1,
+                                            Math.min(
+                                                10000,
+                                                Number(e.target.value) || 1,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                className="font-mono text-xs"
+                                required
+                            />
+                            <div className="flex flex-wrap gap-1.5">
+                                {WS_CONNECTIONS_PRESETS.map((preset) => (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() =>
+                                            setQuotaMaxConnectionsPerApp(preset)
+                                        }
+                                        className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                                            quotaMaxConnectionsPerApp === preset
+                                                ? 'bg-primary text-primary-foreground shadow-xs'
+                                                : 'bg-background hover:bg-muted'
+                                        }`}
+                                    >
+                                        {preset}
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">
+                                Plafond de connexions simultanées (WS / SSE) par
+                                application.
+                            </p>
+                        </div>
+
+                        {/* Plafond appareils Push */}
+                        <div className="space-y-2 rounded-xl bg-muted/40 p-4">
+                            <Label
+                                htmlFor="edit-max-push-devices"
+                                className="flex items-center justify-between text-xs font-semibold"
+                            >
+                                <span className="flex items-center gap-1.5">
+                                    <Bell className="size-3.5 text-violet-500" />
+                                    Appareils Push max
+                                </span>
+                                <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                    Défaut : {DEFAULT_PUSH_DEVICES}
+                                </span>
+                            </Label>
+                            <Input
+                                id="edit-max-push-devices"
+                                type="number"
+                                min={1}
+                                max={100000}
+                                value={quotaMaxPushDevicesPerApp}
+                                onChange={(e) =>
+                                    setQuotaMaxPushDevicesPerApp(
+                                        Math.max(
+                                            1,
+                                            Math.min(
+                                                100000,
+                                                Number(e.target.value) || 1,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                className="font-mono text-xs"
+                                required
+                            />
+                            <div className="flex flex-wrap gap-1.5">
+                                {PUSH_DEVICES_PRESETS.map((preset) => (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() =>
+                                            setQuotaMaxPushDevicesPerApp(preset)
+                                        }
+                                        className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                                            quotaMaxPushDevicesPerApp === preset
+                                                ? 'bg-primary text-primary-foreground shadow-xs'
+                                                : 'bg-background hover:bg-muted'
+                                        }`}
+                                    >
+                                        {preset}
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">
+                                Plafond d&apos;appareils enregistrés pour les
+                                notifications Push par application.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="space-y-2 rounded-xl bg-muted/40 p-4">
+                        <div className="flex items-center justify-between">
+                            <Label
+                                htmlFor="edit-max-storage-mb"
+                                className="text-xs font-semibold"
+                            >
+                                Espace de stockage maximal (Mo)
+                            </Label>
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                <input
+                                    type="checkbox"
+                                    checked={quotaUnlimitedStorage}
+                                    onChange={(e) =>
+                                        setQuotaUnlimitedStorage(
+                                            e.target.checked,
+                                        )
+                                    }
+                                    className="size-3.5 rounded"
+                                />
+                                <span>Stockage illimité</span>
+                            </label>
+                        </div>
+
+                        {quotaUnlimitedStorage ? (
+                            <p className="text-xs text-muted-foreground">
+                                Aucune limite de stockage imposée à ce client.
+                                Actuellement utilisé :{' '}
+                                <span className="font-mono font-medium text-foreground">
+                                    {formatBytes(
+                                        userToEditQuota?.used_storage_bytes ??
+                                            0,
+                                    )}
+                                </span>
+                                .
+                            </p>
+                        ) : (
+                            <div className="space-y-2">
+                                <Input
+                                    id="edit-max-storage-mb"
+                                    type="number"
+                                    min={1}
+                                    max={1048576}
+                                    value={quotaMaxStorageMb}
+                                    onChange={(e) =>
+                                        setQuotaMaxStorageMb(
+                                            Math.max(
+                                                1,
+                                                Number(e.target.value) || 1,
+                                            ),
+                                        )
+                                    }
+                                    className="font-mono text-xs"
+                                    required={!quotaUnlimitedStorage}
+                                />
+                                <div className="flex flex-wrap gap-1.5">
+                                    {STORAGE_PRESETS_MB.map((preset) => (
+                                        <button
+                                            key={preset.value}
+                                            type="button"
+                                            onClick={() =>
+                                                setQuotaMaxStorageMb(
+                                                    preset.value,
+                                                )
+                                            }
+                                            className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                                                quotaMaxStorageMb ===
+                                                preset.value
+                                                    ? 'bg-primary text-primary-foreground shadow-xs'
+                                                    : 'bg-background hover:bg-muted'
+                                            }`}
+                                        >
+                                            {preset.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <p className="text-[11px] text-muted-foreground">
+                                    Actuellement consommé :{' '}
+                                    <span className="font-mono font-medium text-foreground">
+                                        {formatBytes(
+                                            userToEditQuota?.used_storage_bytes ??
+                                                0,
+                                        )}
+                                    </span>{' '}
+                                    sur{' '}
+                                    <span className="font-mono font-medium text-foreground">
+                                        {formatStorageLimitMb(
+                                            quotaMaxStorageMb,
+                                        )}
+                                    </span>{' '}
+                                    (cumulé sur toutes ses applications).
+                                </p>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="space-y-2 rounded-xl bg-muted/40 p-4">
+                        <div className="flex items-center justify-between">
+                            <Label className="text-xs font-semibold">
+                                Date de suspension / expiration automatique
+                            </Label>
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                <input
+                                    type="checkbox"
+                                    checked={quotaInfinite}
+                                    onChange={(e) =>
+                                        setQuotaInfinite(e.target.checked)
+                                    }
+                                    className="size-3.5 rounded"
+                                />
+                                <span>Défini à l&apos;infini</span>
+                            </label>
+                        </div>
+
+                        {quotaInfinite ? (
+                            <p className="text-xs text-muted-foreground">
+                                Ce compte n&apos;expirera jamais automatiquement
+                                (validité illimitée).
+                            </p>
+                        ) : (
+                            <div className="space-y-1">
+                                <Input
+                                    type="datetime-local"
+                                    value={quotaExpiresAt}
+                                    onChange={(e) =>
+                                        setQuotaExpiresAt(e.target.value)
+                                    }
+                                    className="font-mono text-xs"
+                                    required={!quotaInfinite}
+                                />
+                                <p className="text-[11px] text-muted-foreground">
+                                    Une fois cette date dépassée, le client sera
+                                    redirigé vers la page de compte suspendu
+                                    lors de sa connexion.
+                                </p>
+                            </div>
+                        )}
+                    </div>
+                </form>
+            </FloatingSidePanel>
 
             {/* User Profile Edit Dialog */}
             <Dialog
@@ -1277,291 +1815,6 @@ export default function AdminUsersIndex({
                                     ? 'Enregistrement...'
                                     : 'Enregistrer'}
                             </Button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
-
-            {/* Quota & Expiration Edit Dialog */}
-            <Dialog
-                open={userToEditQuota !== null}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setUserToEditQuota(null);
-                    }
-                }}
-            >
-                <DialogContent className="flex max-h-[88vh] w-[95vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-                    <DialogHeader className="shrink-0 border-b px-6 py-4">
-                        <DialogTitle>
-                            Quotas, Connexions &amp; Expiration —{' '}
-                            {userToEditQuota?.name}
-                        </DialogTitle>
-                        <DialogDescription>
-                            Définissez les limites de ressources pour{' '}
-                            <span className="font-mono">
-                                {userToEditQuota?.email}
-                            </span>{' '}
-                            (applications, connexions simultanées par app,
-                            stockage et date d&apos;expiration).
-                        </DialogDescription>
-                    </DialogHeader>
-                    <form
-                        onSubmit={handleSaveQuota}
-                        className="flex min-h-0 flex-1 flex-col"
-                    >
-                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div className="space-y-1.5 rounded-xl bg-muted/40 p-3.5">
-                                    <Label
-                                        htmlFor="edit-max-apps"
-                                        className="text-xs font-semibold"
-                                    >
-                                        Nombre maximal d&apos;applications
-                                    </Label>
-                                    <Input
-                                        id="edit-max-apps"
-                                        type="number"
-                                        min={1}
-                                        max={1000}
-                                        value={quotaMaxApps}
-                                        onChange={(e) =>
-                                            setQuotaMaxApps(
-                                                Math.max(
-                                                    1,
-                                                    Number(e.target.value) || 1,
-                                                ),
-                                            )
-                                        }
-                                        className="font-mono text-xs"
-                                        required
-                                    />
-                                    <p className="text-[11px] text-muted-foreground">
-                                        Actuellement :{' '}
-                                        {userToEditQuota?.apps_count ?? 0}{' '}
-                                        application(s) créée(s).
-                                    </p>
-                                </div>
-
-                                <div className="space-y-2 rounded-xl bg-muted/40 p-3.5">
-                                    <Label
-                                        htmlFor="edit-max-connections"
-                                        className="text-xs font-semibold"
-                                    >
-                                        Connexions simultanées max / app
-                                    </Label>
-                                    <Input
-                                        id="edit-max-connections"
-                                        type="number"
-                                        min={1}
-                                        max={10000}
-                                        value={quotaMaxConnectionsPerApp}
-                                        onChange={(e) =>
-                                            setQuotaMaxConnectionsPerApp(
-                                                Math.max(
-                                                    1,
-                                                    Math.min(
-                                                        10000,
-                                                        Number(
-                                                            e.target.value,
-                                                        ) || 1,
-                                                    ),
-                                                ),
-                                            )
-                                        }
-                                        className="font-mono text-xs"
-                                        required
-                                    />
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {[25, 50, 100, 250, 500, 1000].map(
-                                            (preset) => (
-                                                <button
-                                                    key={preset}
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setQuotaMaxConnectionsPerApp(
-                                                            preset,
-                                                        )
-                                                    }
-                                                    className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
-                                                        quotaMaxConnectionsPerApp ===
-                                                        preset
-                                                            ? 'bg-primary text-primary-foreground shadow-xs'
-                                                            : 'bg-background hover:bg-muted'
-                                                    }`}
-                                                >
-                                                    {preset}
-                                                </button>
-                                            ),
-                                        )}
-                                    </div>
-                                    <p className="text-[11px] text-muted-foreground">
-                                        Plafond d&apos;appareils connectés en
-                                        simultané (WS / SSE) par application
-                                        pour préserver les ressources VPS.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="space-y-2 rounded-xl bg-muted/40 p-3.5">
-                                <div className="flex items-center justify-between">
-                                    <Label
-                                        htmlFor="edit-max-storage-mb"
-                                        className="text-xs font-semibold"
-                                    >
-                                        Espace de stockage maximal (Mo)
-                                    </Label>
-                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                                        <input
-                                            type="checkbox"
-                                            checked={quotaUnlimitedStorage}
-                                            onChange={(e) =>
-                                                setQuotaUnlimitedStorage(
-                                                    e.target.checked,
-                                                )
-                                            }
-                                            className="size-3.5 rounded"
-                                        />
-                                        <span>Stockage illimité</span>
-                                    </label>
-                                </div>
-
-                                {quotaUnlimitedStorage ? (
-                                    <p className="text-xs text-muted-foreground">
-                                        Aucune limite de stockage imposée à ce
-                                        client. Actuellement utilisé :{' '}
-                                        <span className="font-mono font-medium text-foreground">
-                                            {formatBytes(
-                                                userToEditQuota?.used_storage_bytes ??
-                                                    0,
-                                            )}
-                                        </span>
-                                        .
-                                    </p>
-                                ) : (
-                                    <div className="space-y-2">
-                                        <Input
-                                            id="edit-max-storage-mb"
-                                            type="number"
-                                            min={1}
-                                            max={1048576}
-                                            value={quotaMaxStorageMb}
-                                            onChange={(e) =>
-                                                setQuotaMaxStorageMb(
-                                                    Math.max(
-                                                        1,
-                                                        Number(
-                                                            e.target.value,
-                                                        ) || 1,
-                                                    ),
-                                                )
-                                            }
-                                            className="font-mono text-xs"
-                                            required={!quotaUnlimitedStorage}
-                                        />
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {STORAGE_PRESETS_MB.map(
-                                                (preset) => (
-                                                    <button
-                                                        key={preset.value}
-                                                        type="button"
-                                                        onClick={() =>
-                                                            setQuotaMaxStorageMb(
-                                                                preset.value,
-                                                            )
-                                                        }
-                                                        className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
-                                                            quotaMaxStorageMb ===
-                                                            preset.value
-                                                                ? 'bg-primary text-primary-foreground shadow-xs'
-                                                                : 'bg-background hover:bg-muted'
-                                                        }`}
-                                                    >
-                                                        {preset.label}
-                                                    </button>
-                                                ),
-                                            )}
-                                        </div>
-                                        <p className="text-[11px] text-muted-foreground">
-                                            Actuellement consommé :{' '}
-                                            <span className="font-mono font-medium text-foreground">
-                                                {formatBytes(
-                                                    userToEditQuota?.used_storage_bytes ??
-                                                        0,
-                                                )}
-                                            </span>{' '}
-                                            sur{' '}
-                                            <span className="font-mono font-medium text-foreground">
-                                                {formatStorageLimitMb(
-                                                    quotaMaxStorageMb,
-                                                )}
-                                            </span>{' '}
-                                            (cumulé sur toutes ses
-                                            applications).
-                                        </p>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="space-y-2 rounded-xl bg-muted/40 p-3.5">
-                                <div className="flex items-center justify-between">
-                                    <Label className="text-xs font-semibold">
-                                        Date de suspension / expiration
-                                        automatique
-                                    </Label>
-                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                                        <input
-                                            type="checkbox"
-                                            checked={quotaInfinite}
-                                            onChange={(e) =>
-                                                setQuotaInfinite(
-                                                    e.target.checked,
-                                                )
-                                            }
-                                            className="size-3.5 rounded"
-                                        />
-                                        <span>Défini à l&apos;infini</span>
-                                    </label>
-                                </div>
-
-                                {quotaInfinite ? (
-                                    <p className="text-xs text-muted-foreground">
-                                        Ce compte n&apos;expirera jamais
-                                        automatiquement (validité illimitée).
-                                    </p>
-                                ) : (
-                                    <div className="space-y-1">
-                                        <Input
-                                            type="datetime-local"
-                                            value={quotaExpiresAt}
-                                            onChange={(e) =>
-                                                setQuotaExpiresAt(
-                                                    e.target.value,
-                                                )
-                                            }
-                                            className="font-mono text-xs"
-                                            required={!quotaInfinite}
-                                        />
-                                        <p className="text-[11px] text-muted-foreground">
-                                            Une fois cette date dépassée, le
-                                            client sera redirigé vers la page de
-                                            compte suspendu lors de sa
-                                            connexion.
-                                        </p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        <DialogFooter className="shrink-0 gap-2 border-t bg-background px-6 py-3.5">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setUserToEditQuota(null)}
-                            >
-                                Annuler
-                            </Button>
-                            <Button type="submit">Enregistrer</Button>
                         </DialogFooter>
                     </form>
                 </DialogContent>

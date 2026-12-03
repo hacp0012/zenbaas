@@ -6,11 +6,11 @@ use App\Services\TenantManagerService;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('application owner can manage Zenbase Push settings within account device quota, keys, service worker, and test sends', function () {
+test('application owner can manage Zenbase Push settings within account push device quota, keys, service worker, and test sends', function () {
     config()->set('zenbase.realtime.enabled', false);
     Http::fake();
 
-    $owner = User::factory()->create(['max_connections_per_app' => 100]);
+    $owner = User::factory()->create(['max_push_devices_per_app' => 100]);
     $app = App::factory()->create(['user_id' => $owner->id]);
     $initialPushKey = (string) $app->push_key;
 
@@ -23,7 +23,7 @@ test('application owner can manage Zenbase Push settings within account device q
             ->where('accountMaxDevices', 100)
         );
 
-    // Exceeding account quota is rejected with validation error
+    // Exceeding account push device quota is rejected with validation error
     $this->actingAs($owner)
         ->put(route('dashboard.apps.push.update', $app), [
             'enabled' => true,
@@ -39,7 +39,7 @@ test('application owner can manage Zenbase Push settings within account device q
         ])
         ->assertSessionHasErrors('max_devices');
 
-    // Within account quota succeeds
+    // Within account push device quota succeeds
     $this->actingAs($owner)
         ->put(route('dashboard.apps.push.update', $app), [
             'enabled' => true,
@@ -90,24 +90,16 @@ test('application owner can manage Zenbase Push settings within account device q
     app(TenantManagerService::class)->deleteDatabase($app);
 });
 
-test('push max devices reflects custom user quota and clamps legacy 10000 values to owner limit', function () {
+test('push max devices defaults to 10, reflects custom per-user push quota, and admin can configure WS/SSE and Push quotas independently', function () {
     config()->set('zenbase.realtime.enabled', false);
 
-    // User with custom 350 quota inherits 350 by default on a fresh app
-    $customUser = User::factory()->create(['max_connections_per_app' => 350]);
-    $customApp = App::factory()->create(['user_id' => $customUser->id, 'settings' => []]);
+    $admin = User::factory()->admin()->create();
 
-    $this->actingAs($customUser)
-        ->get(route('dashboard.apps.push', $customApp))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('client/apps/push')
-            ->where('pushSettings.max_devices', 350)
-            ->where('accountMaxDevices', 350)
-        );
-
-    // Existing app that previously stored 10000 is clamped to the owner's 100 quota
-    $defaultUser = User::factory()->create(['max_connections_per_app' => null]);
+    // Default user inherits 10 Push devices and 10 WS/SSE connections by default
+    $defaultUser = User::factory()->create([
+        'max_connections_per_app' => null,
+        'max_push_devices_per_app' => null,
+    ]);
     $legacyApp = App::factory()->create([
         'user_id' => $defaultUser->id,
         'settings' => [
@@ -118,10 +110,55 @@ test('push max devices reflects custom user quota and clamps legacy 10000 values
         ],
     ]);
 
-    expect($legacyApp->pushSettings()['max_devices'])->toBe(100);
+    expect($defaultUser->maxConnectionsPerApp())->toBe(10)
+        ->and($defaultUser->maxPushDevicesPerApp())->toBe(10)
+        ->and($legacyApp->pushSettings()['max_devices'])->toBe(10);
 
-    app(TenantManagerService::class)->deleteDatabase($customApp);
+    // Admin updates WS/SSE connections and Push devices independently via quota endpoint
+    $this->actingAs($admin)
+        ->patch(route('admin.users.update_quota', $defaultUser), [
+            'max_apps' => 2,
+            'max_storage_mb' => 250,
+            'max_connections_per_app' => 45,
+            'max_push_devices_per_app' => 350,
+            'expires_at' => null,
+        ])
+        ->assertRedirect();
+
+    $defaultUser->refresh();
+    expect($defaultUser->max_connections_per_app)->toBe(45)
+        ->and($defaultUser->max_push_devices_per_app)->toBe(350);
+
+    $freshApp = App::factory()->create(['user_id' => $defaultUser->id, 'settings' => []]);
+
+    $this->actingAs($defaultUser)
+        ->get(route('dashboard.apps.push', $freshApp))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('client/apps/push')
+            ->where('pushSettings.max_devices', 350)
+            ->where('accountMaxDevices', 350)
+        );
+
+    // Admin can also create a client manually with explicit Push & WS/SSE ceilings
+    $this->actingAs($admin)
+        ->post(route('admin.users.store'), [
+            'name' => 'Push Client',
+            'email' => 'push-client@example.test',
+            'password' => 'SecretPass123!',
+            'max_apps' => 3,
+            'max_storage_mb' => 500,
+            'max_connections_per_app' => 25,
+            'max_push_devices_per_app' => 75,
+        ])
+        ->assertRedirect();
+
+    $created = User::query()->where('email', 'push-client@example.test')->firstOrFail();
+    expect($created->max_connections_per_app)->toBe(25)
+        ->and($created->max_push_devices_per_app)->toBe(75);
+
     app(TenantManagerService::class)->deleteDatabase($legacyApp);
+    app(TenantManagerService::class)->deleteDatabase($freshApp);
 });
 
 test('non-owners receive 404 on dashboard push routes', function () {
@@ -181,7 +218,10 @@ test('admin can configure global default Realtime and Push settings inherited by
         ])
         ->assertRedirect();
 
-    $owner = User::factory()->create(['max_connections_per_app' => null]);
+    $owner = User::factory()->create([
+        'max_connections_per_app' => null,
+        'max_push_devices_per_app' => null,
+    ]);
     $newApp = App::factory()->create(['user_id' => $owner->id, 'settings' => []]);
 
     expect($newApp->realtimeSettings())->toMatchArray([

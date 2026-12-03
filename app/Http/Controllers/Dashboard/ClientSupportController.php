@@ -86,10 +86,25 @@ class ClientSupportController extends Controller
             ? $preselectedAppId
             : '';
 
+        $stats = [
+            'total' => $user->supportMessages()->count(),
+            'unread' => $user->supportMessages()
+                ->whereNull('client_read_at')
+                ->whereHas('replies')
+                ->count(),
+            'open' => $user->supportMessages()
+                ->whereIn('status', [SupportMessage::STATUS_OPEN, SupportMessage::STATUS_IN_PROGRESS])
+                ->count(),
+            'resolved' => $user->supportMessages()
+                ->whereIn('status', [SupportMessage::STATUS_RESOLVED, SupportMessage::STATUS_CLOSED])
+                ->count(),
+        ];
+
         return Inertia::render('client/support/index', [
             'supportEmail' => PlatformSetting::supportEmail(),
             'apps' => $apps,
             'preselectedAppId' => $validPreselectedAppId,
+            'stats' => $stats,
             'filters' => [
                 'status' => $status,
             ],

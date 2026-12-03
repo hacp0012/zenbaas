@@ -468,8 +468,8 @@ class App extends Model
             ? trim($configured['vapid_public_key'])
             : null;
 
-        $ownerLimit = $this->ownerMaxConnectionsLimit();
-        $ownerHasExplicitQuota = $this->user instanceof User && $this->user->max_connections_per_app !== null;
+        $ownerLimit = $this->ownerMaxPushDevicesLimit();
+        $ownerHasExplicitQuota = $this->user instanceof User && $this->user->max_push_devices_per_app !== null;
         $requestedMaxDevices = array_key_exists('max_devices', $configured)
             ? (int) $configured['max_devices']
             : ($ownerHasExplicitQuota ? $ownerLimit : $defaults['max_devices']);
@@ -501,6 +501,20 @@ class App extends Model
             'vapid_subject' => $subject,
             'vapid_public_key' => $publicKey,
         ];
+    }
+
+    /**
+     * Resolve the owner's maximum registered Push devices ceiling per application.
+     */
+    public function ownerMaxPushDevicesLimit(): int
+    {
+        $owner = $this->user;
+
+        if ($owner instanceof User) {
+            return $owner->maxPushDevicesPerApp();
+        }
+
+        return PlatformSetting::allSettings()['default_push_max_devices'];
     }
 
     private function resolveEffectiveMaxPushDevices(int $requested, int $ownerLimit): int

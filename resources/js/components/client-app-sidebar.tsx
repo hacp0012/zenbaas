@@ -15,7 +15,6 @@ import {
     Layers,
     LayoutDashboard,
     MessageSquare,
-    Moon,
     Plug,
     Radio,
     ScrollText,
@@ -23,7 +22,6 @@ import {
     ShieldAlert,
     SlidersHorizontal,
     Sparkles,
-    Sun,
     TerminalSquare,
     Users,
     Zap,
@@ -33,6 +31,7 @@ import { useEffect, useState } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { NavFooter } from '@/components/nav-footer';
 import { NavUser } from '@/components/nav-user';
+import { SidebarThemeSwitcher } from '@/components/sidebar-theme-switcher';
 import { Badge } from '@/components/ui/badge';
 import {
     Collapsible,
@@ -54,7 +53,6 @@ import {
     SidebarMenuSubButton,
     SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
-import { useAppearance } from '@/hooks/use-appearance';
 import { dashboard } from '@/routes';
 import type { NavItem, ZenbaseApp } from '@/types';
 
@@ -88,7 +86,6 @@ export function ClientAppSidebar() {
     const page = usePage<{ app?: ZenbaseApp }>();
     const app = page.props.app;
     const currentUrl = page.url;
-    const { resolvedAppearance, updateAppearance } = useAppearance();
 
     const baseAppUrl = app ? `/dashboard/apps/${app.id}` : '';
     const isDatabaseSectionActive =
@@ -536,38 +533,10 @@ export function ClientAppSidebar() {
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton
-                            onClick={() =>
-                                updateAppearance(
-                                    resolvedAppearance === 'dark'
-                                        ? 'light'
-                                        : 'dark',
-                                )
-                            }
-                            tooltip={{
-                                children:
-                                    resolvedAppearance === 'dark'
-                                        ? 'Passer en mode clair'
-                                        : 'Passer en mode sombre',
-                            }}
-                        >
-                            {resolvedAppearance === 'dark' ? (
-                                <Sun className="size-4 text-amber-400" />
-                            ) : (
-                                <Moon className="size-4 text-zinc-600" />
-                            )}
-                            <span>
-                                Thème :{' '}
-                                {resolvedAppearance === 'dark'
-                                    ? 'Sombre'
-                                    : 'Clair'}
-                            </span>
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
                 </SidebarMenu>
 
                 <NavFooter items={footerNavItems} className="mt-auto" />
+                <SidebarThemeSwitcher />
                 <NavUser />
             </SidebarFooter>
         </Sidebar>

@@ -31,7 +31,7 @@ class AppPushController extends Controller
     {
         $this->ensureAppOwnership($request, $app);
 
-        $ownerMaxDevices = $app->ownerMaxConnectionsLimit();
+        $ownerMaxDevices = $app->ownerMaxPushDevicesLimit();
 
         $validated = $request->validate([
             'enabled' => ['required', 'boolean'],

@@ -2,6 +2,26 @@
 
 use Laravel\Fortify\Features;
 
+$rawPasskeysRpId = trim((string) env('PASSKEYS_RELYING_PARTY_ID', ''));
+$hasExplicitPasskeysRpId = $rawPasskeysRpId !== '';
+$passkeysRpIdSource = $hasExplicitPasskeysRpId
+    ? $rawPasskeysRpId
+    : trim((string) env('APP_URL', 'https://zenbase.me'));
+$parsedPasskeysRpHost = str_contains($passkeysRpIdSource, '://')
+    ? parse_url($passkeysRpIdSource, PHP_URL_HOST)
+    : parse_url('https://'.ltrim($passkeysRpIdSource, '/'), PHP_URL_HOST);
+$normalizedPasskeysRpId = strtolower(trim(is_string($parsedPasskeysRpHost) && $parsedPasskeysRpHost !== '' ? $parsedPasskeysRpHost : 'zenbase.me'));
+
+$rawPasskeysAllowedOrigins = trim((string) env('PASSKEYS_ALLOWED_ORIGINS', ''));
+$hasExplicitPasskeysAllowedOrigins = $rawPasskeysAllowedOrigins !== '';
+$passkeysAllowedOriginsList = $hasExplicitPasskeysAllowedOrigins
+    ? explode(',', $rawPasskeysAllowedOrigins)
+    : [(string) env('APP_URL', 'https://zenbase.me')];
+$normalizedPasskeysAllowedOrigins = array_values(array_unique(array_filter(array_map(
+    static fn (string $origin): string => rtrim(trim($origin), '/'),
+    $passkeysAllowedOriginsList,
+))));
+
 return [
 
     /*
@@ -143,17 +163,11 @@ return [
     */
 
     'passkeys' => [
-        'relying_party_id' => env('PASSKEYS_RELYING_PARTY_ID') ?: (parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST) ?: 'localhost'),
-        'allowed_origins' => array_values(array_unique(array_filter(array_map(
-            static fn (string $origin): string => rtrim(trim($origin), '/'),
-            [
-                (string) env('APP_URL', 'http://localhost'),
-                ...explode(',', (string) env('PASSKEYS_ALLOWED_ORIGINS', '')),
-            ],
-        )))),
-        'explicit_relying_party_id' => env('PASSKEYS_RELYING_PARTY_ID') !== null && trim((string) env('PASSKEYS_RELYING_PARTY_ID')) !== '',
-        'explicit_allowed_origins' => env('PASSKEYS_ALLOWED_ORIGINS') !== null && trim((string) env('PASSKEYS_ALLOWED_ORIGINS')) !== '',
-        'user_handle_secret' => env('PASSKEYS_USER_HANDLE_SECRET', env('APP_KEY')),
+        'relying_party_id' => $normalizedPasskeysRpId,
+        'allowed_origins' => $normalizedPasskeysAllowedOrigins,
+        'explicit_relying_party_id' => $hasExplicitPasskeysRpId,
+        'explicit_allowed_origins' => $hasExplicitPasskeysAllowedOrigins,
+        'user_handle_secret' => env('PASSKEYS_USER_HANDLE_SECRET') ?: env('APP_KEY'),
         'timeout' => 60000,
     ],
 

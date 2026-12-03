@@ -9,7 +9,8 @@ import type { AppLayoutProps, ZenbaseApp } from '@/types';
 export default function ClientAppLayout({
     children,
     breadcrumbs = [],
-}: AppLayoutProps & { app?: ZenbaseApp }) {
+    fixedViewport = false,
+}: AppLayoutProps & { app?: ZenbaseApp; fixedViewport?: boolean }) {
     const { app } = usePage<{
         app?: ZenbaseApp;
     }>().props;
@@ -46,9 +47,17 @@ export default function ClientAppLayout({
 
                     <div
                         scroll-region=""
-                        className="flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-auto"
+                        className={`flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-auto ${
+                            fixedViewport ? 'lg:overflow-hidden' : ''
+                        }`}
                     >
-                        <div className="flex flex-1 flex-col gap-6 p-6">
+                        <div
+                            className={`flex flex-1 flex-col gap-6 p-6 ${
+                                fixedViewport
+                                    ? 'lg:min-h-0 lg:overflow-hidden'
+                                    : ''
+                            }`}
+                        >
                             {children}
                         </div>
                     </div>

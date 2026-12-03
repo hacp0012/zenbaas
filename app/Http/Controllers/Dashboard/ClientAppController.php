@@ -782,7 +782,7 @@ class ClientAppController extends Controller
             ...$baseContext,
             'pushKey' => $pushKey,
             'pushSettings' => $app->pushSettings(),
-            'accountMaxDevices' => $app->ownerMaxConnectionsLimit(),
+            'accountMaxDevices' => $app->ownerMaxPushDevicesLimit(),
             'pushOverview' => $overview,
             'pushServer' => [
                 'configured' => $realtimeConfigured,

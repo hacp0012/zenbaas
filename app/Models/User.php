@@ -26,6 +26,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property int $max_apps
  * @property int|null $max_storage_mb
  * @property int|null $max_connections_per_app
+ * @property int|null $max_push_devices_per_app
  * @property Carbon|null $expires_at
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -34,7 +35,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'password', 'is_admin', 'is_suspended', 'max_apps', 'max_storage_mb', 'max_connections_per_app', 'expires_at'])]
+#[Fillable(['name', 'email', 'password', 'is_admin', 'is_suspended', 'max_apps', 'max_storage_mb', 'max_connections_per_app', 'max_push_devices_per_app', 'expires_at'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
@@ -114,6 +115,20 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * Return the user's maximum registered Push notification devices allowed per application.
+     */
+    public function maxPushDevicesPerApp(): int
+    {
+        $configured = $this->max_push_devices_per_app;
+
+        if ($configured !== null) {
+            return max(1, min(100000, (int) $configured));
+        }
+
+        return PlatformSetting::allSettings()['default_push_max_devices'];
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -128,6 +143,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'max_apps' => 'integer',
             'max_storage_mb' => 'integer',
             'max_connections_per_app' => 'integer',
+            'max_push_devices_per_app' => 'integer',
             'expires_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
         ];

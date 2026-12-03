@@ -62,18 +62,17 @@ class ConfigurePasskeysForRequest
 
         $normalizedOrigins = array_values(array_unique(array_filter(
             $origins,
-            static fn (string $origin): bool => $origin !== '' && preg_match('#^https?://#i', $origin) === 1,
+            fn (string $origin): bool => $origin !== ''
+                && preg_match('#^https?://#i', $origin) === 1
+                && ($explicitOrigins || app()->environment(['local', 'testing']) || ! $this->isLocalhostOrigin($origin)),
         )));
 
-        $currentRpId = trim((string) config('passkeys.relying_party_id', ''));
+        $currentRpId = $this->normalizeRelyingPartyId((string) config('passkeys.relying_party_id', ''));
 
         if (! $explicitRpId && $requestHost !== '' && ! $this->isIpAddress($requestHost)) {
-            $currentRpId = $requestHost;
+            $currentRpId = $this->normalizeRelyingPartyId($requestHost);
         } elseif ($currentRpId === '' && $appUrl !== '') {
-            $parsedHost = parse_url($appUrl, PHP_URL_HOST);
-            if (is_string($parsedHost) && $parsedHost !== '') {
-                $currentRpId = $parsedHost;
-            }
+            $currentRpId = $this->normalizeRelyingPartyId($appUrl);
         }
 
         if ($currentRpId !== '') {
@@ -164,6 +163,28 @@ class ConfigurePasskeysForRequest
                 : "https://{$host}";
             $origins[] = $httpsOrigin;
         }
+    }
+
+    private function normalizeRelyingPartyId(string $value): string
+    {
+        $trimmed = trim($value);
+
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $parsedHost = str_contains($trimmed, '://')
+            ? parse_url($trimmed, PHP_URL_HOST)
+            : parse_url('https://'.ltrim($trimmed, '/'), PHP_URL_HOST);
+
+        return is_string($parsedHost) ? strtolower(trim($parsedHost)) : '';
+    }
+
+    private function isLocalhostOrigin(string $origin): bool
+    {
+        $host = parse_url($origin, PHP_URL_HOST);
+
+        return is_string($host) && in_array(strtolower($host), ['localhost', '127.0.0.1', '::1'], true);
     }
 
     private function isIpAddress(string $host): bool
