@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard;
 use App\Concerns\AuthorizesAppOwnership;
 use App\Http\Controllers\Controller;
 use App\Models\App;
+use App\Models\McpOAuthToken;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -100,6 +101,47 @@ class AppMcpController extends Controller
             : 'désactivé';
 
         return back()->with('success', "Configuration MCP enregistrée — serveur {$statusLabel}.");
+    }
+
+    /**
+     * Revoke a single MCP OAuth 2.1 session belonging to this application.
+     */
+    public function revokeOAuthToken(Request $request, App $app, McpOAuthToken $token): RedirectResponse
+    {
+        $this->ensureAppOwnership($request, $app);
+
+        if ($token->app_id !== $app->id) {
+            abort(404);
+        }
+
+        $token->update([
+            'revoked_at' => now(),
+            'refresh_token_hash' => null,
+        ]);
+
+        return back()->with('success', 'Session OAuth MCP révoquée avec succès.');
+    }
+
+    /**
+     * Revoke all active MCP OAuth 2.1 sessions belonging to this application.
+     */
+    public function revokeAllOAuthTokens(Request $request, App $app): RedirectResponse
+    {
+        $this->ensureAppOwnership($request, $app);
+
+        $count = $app->mcpOAuthTokens()
+            ->whereNull('revoked_at')
+            ->update([
+                'revoked_at' => now(),
+                'refresh_token_hash' => null,
+            ]);
+
+        return back()->with(
+            'success',
+            $count > 0
+                ? "{$count} session(s) OAuth MCP révoquée(s) avec succès."
+                : 'Aucune session OAuth MCP active à révoquer.',
+        );
     }
 
     /**

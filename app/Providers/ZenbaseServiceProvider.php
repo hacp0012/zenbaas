@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Mcp\OAuth\McpOAuthService;
 use App\Mcp\Support\McpAppContext;
 use App\Models\App;
 use App\Models\PlatformSetting;
@@ -53,6 +54,7 @@ class ZenbaseServiceProvider extends ServiceProvider
         $this->app->singleton(PhpFunctionRuntime::class);
         $this->app->singleton(JsFunctionRuntime::class);
         $this->app->singleton(FunctionRunnerService::class);
+        $this->app->singleton(McpOAuthService::class);
         $this->app->scoped(McpAppContext::class);
     }
 
@@ -121,6 +123,13 @@ class ZenbaseServiceProvider extends ServiceProvider
             forceIpScope: false,
             scopeLabel: 'Push Notifications',
         ));
+
+        RateLimiter::for('zenbase-mcp-oauth', fn (Request $request): Limit => Limit::perMinute(30)
+            ->by('zenbase_mcp_oauth:'.($request->ip() ?? 'unknown'))
+            ->response(fn (Request $req, array $headers): JsonResponse => response()->json([
+                'error' => 'temporarily_unavailable',
+                'error_description' => 'Trop de requêtes OAuth MCP. Réessayez dans un instant.',
+            ], 429, $headers)));
     }
 
     /**

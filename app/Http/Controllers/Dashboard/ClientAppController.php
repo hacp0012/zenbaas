@@ -8,6 +8,7 @@ use App\Mcp\Servers\ZenbaseAppServer;
 use App\Models\App;
 use App\Models\AppFile;
 use App\Models\AppLog;
+use App\Models\McpOAuthToken;
 use App\Modules\Auth\Models\TenantUser;
 use App\Modules\Database\Engines\NoSqlDatabaseEngine;
 use App\Modules\Database\Rules\CollectionRulesService;
@@ -553,14 +554,44 @@ class ClientAppController extends Controller
         $this->ensureAppOwnership($request, $app);
 
         $mcpSettings = $app->mcpSettings();
+        $now = now();
+
+        $oauthSessions = $app->mcpOAuthTokens()
+            ->with('client')
+            ->whereNull('revoked_at')
+            ->where(function (Builder $query) use ($now): void {
+                $query->where('access_expires_at', '>', $now)
+                    ->orWhere(function (Builder $refreshQuery) use ($now): void {
+                        $refreshQuery->whereNotNull('refresh_token_hash')
+                            ->where('refresh_expires_at', '>', $now);
+                    });
+            })
+            ->orderByDesc('last_used_at')
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(static fn (McpOAuthToken $token): array => [
+                'id' => $token->id,
+                'client_name' => $token->client->name ?? 'Client MCP',
+                'client_uri' => $token->client->client_uri ?? null,
+                'scope' => $token->scope,
+                'resource' => $token->resource,
+                'created_at' => $token->created_at?->toIso8601String(),
+                'last_used_at' => $token->last_used_at?->toIso8601String(),
+                'access_expires_at' => $token->access_expires_at->toIso8601String(),
+                'refresh_expires_at' => $token->refresh_expires_at?->toIso8601String(),
+            ])
+            ->values()
+            ->all();
 
         return Inertia::render('client/apps/mcp', [
             ...$this->buildBaseAppContext($app),
             'mcpEndpointUrl' => url('/mcp'),
+            'mcpAppEndpointUrl' => url("/mcp/{$app->id}"),
             'mcpSettings' => $mcpSettings,
             'mcpTools' => ZenbaseAppServer::toolCatalog($mcpSettings),
             'mcpResources' => ZenbaseAppServer::resourceCatalog(),
             'mcpPrompts' => ZenbaseAppServer::promptCatalog(),
+            'mcpOAuthSessions' => $oauthSessions,
         ]);
     }
 
@@ -751,6 +782,7 @@ class ClientAppController extends Controller
             ...$baseContext,
             'pushKey' => $pushKey,
             'pushSettings' => $app->pushSettings(),
+            'accountMaxDevices' => $app->ownerMaxConnectionsLimit(),
             'pushOverview' => $overview,
             'pushServer' => [
                 'configured' => $realtimeConfigured,

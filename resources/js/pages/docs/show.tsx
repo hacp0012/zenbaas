@@ -3,7 +3,6 @@ import {
     ArrowLeft,
     Bell,
     BookOpen,
-    ChevronDown,
     ChevronRight,
     Code2,
     Copy,
@@ -40,6 +39,11 @@ import AppLogoIcon from '@/components/app-logo-icon';
 import { PrismCodeBlock } from '@/components/prism-code-block';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { useAppearance } from '@/hooks/use-appearance';
 import { dashboard, home, login } from '@/routes';
 import type { Auth } from '@/types';
@@ -87,9 +91,12 @@ export default function DocsShow({
 
     const [viewMode, setViewMode] = useState<'rendered' | 'raw'>('rendered');
     const [copied, setCopied] = useState(false);
-    const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({
-        'sdks/js-ts/README.md': true,
-    });
+    const [openCategories, setOpenCategories] = useState<
+        Record<string, boolean>
+    >({});
+    const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>(
+        {},
+    );
     const [activeHeadingId, setActiveHeadingId] = useState<string | null>(
         () => headings[0]?.id ?? null,
     );
@@ -254,13 +261,6 @@ export default function DocsShow({
         return groups;
     }, [documents]);
 
-    function toggleSubmenu(path: string) {
-        setOpenSubmenus((prev) => ({
-            ...prev,
-            [path]: !(prev[path] ?? true),
-        }));
-    }
-
     function handleCopyMarkdown() {
         void navigator.clipboard.writeText(rawMarkdown);
         setCopied(true);
@@ -275,7 +275,7 @@ export default function DocsShow({
         const href = target.getAttribute('href');
         if (href && href.startsWith('/docs')) {
             e.preventDefault();
-            router.visit(href);
+            router.visit(href, { preserveState: true });
         }
     }
 
@@ -424,7 +424,7 @@ export default function DocsShow({
                 <div className="mx-auto grid w-full max-w-[1600px] flex-1 gap-6 px-4 py-4 sm:px-6 lg:min-h-0 lg:grid-cols-12 lg:overflow-hidden lg:py-5">
                     {/* Left Sidebar: Platform & SDKs Navigation */}
                     <aside className="lg:col-span-3 lg:flex lg:min-h-0 lg:flex-col xl:col-span-2">
-                        <div className="space-y-6 overflow-y-auto rounded-3xl border border-border/60 bg-background/75 p-4 shadow-none lg:h-full dark:bg-background/60">
+                        <div className="space-y-4 overflow-y-auto rounded-3xl border border-border/60 bg-background/75 p-4 shadow-none lg:h-full dark:bg-background/60">
                             <div className="flex items-center justify-between border-b pb-3">
                                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-zinc-500 uppercase">
                                     <FolderOpen className="size-4 text-emerald-600" />
@@ -438,141 +438,233 @@ export default function DocsShow({
                                 </Badge>
                             </div>
 
-                            {Object.entries(groupedDocuments).map(
-                                ([category, entries]) => (
-                                    <div key={category} className="space-y-1.5">
-                                        <div className="px-2 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
-                                            {category}
-                                        </div>
-                                        {entries.map(({ doc, children }) => {
-                                            const isActive =
-                                                currentDoc?.path === doc.path;
-                                            const hasActiveChild =
-                                                children.some(
-                                                    (c) =>
-                                                        c.path ===
-                                                        currentDoc?.path,
-                                                );
-                                            const isSdkGroup =
-                                                children.length > 0 ||
-                                                Boolean(doc.sdk_label);
-                                            const isExpanded =
-                                                (openSubmenus[doc.path] ??
-                                                    true) ||
-                                                isActive ||
-                                                hasActiveChild;
+                            <div className="space-y-2">
+                                {Object.entries(groupedDocuments).map(
+                                    ([category, entries]) => {
+                                        const isCategoryOpen = Boolean(
+                                            openCategories[category],
+                                        );
+                                        const categoryPageCount =
+                                            entries.reduce(
+                                                (total, entry) =>
+                                                    total +
+                                                    1 +
+                                                    entry.children.length,
+                                                0,
+                                            );
+                                        const hasActiveInCategory =
+                                            entries.some(
+                                                ({ doc, children }) =>
+                                                    currentDoc?.path ===
+                                                        doc.path ||
+                                                    children.some(
+                                                        (c) =>
+                                                            c.path ===
+                                                            currentDoc?.path,
+                                                    ),
+                                            );
 
-                                            return (
-                                                <div
-                                                    key={doc.path}
-                                                    className="space-y-1"
-                                                >
-                                                    <div className="flex items-center gap-1">
-                                                        <Link
-                                                            href={`/docs?doc=${encodeURIComponent(doc.path)}`}
-                                                            prefetch
-                                                            className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-sm transition ${
-                                                                isActive &&
-                                                                !isSdkGroup
-                                                                    ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
-                                                                    : isActive ||
-                                                                        hasActiveChild
-                                                                      ? 'bg-muted font-semibold text-foreground'
-                                                                      : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
-                                                            }`}
-                                                        >
-                                                            {isSdkGroup ? (
-                                                                <Package className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                                                            ) : (
-                                                                <FileText className="size-3.5 shrink-0" />
-                                                            )}
+                                        return (
+                                            <Collapsible
+                                                key={category}
+                                                open={isCategoryOpen}
+                                                onOpenChange={(open) =>
+                                                    setOpenCategories(
+                                                        (prev) => ({
+                                                            ...prev,
+                                                            [category]: open,
+                                                        }),
+                                                    )
+                                                }
+                                                className="group/category space-y-1.5"
+                                            >
+                                                <CollapsibleTrigger asChild>
+                                                    <button
+                                                        type="button"
+                                                        className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[11px] font-semibold tracking-wider text-zinc-500 uppercase transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-100"
+                                                    >
+                                                        <span className="flex min-w-0 items-center gap-2">
+                                                            <ChevronRight className="size-3.5 shrink-0 transition-transform duration-200 group-data-[state=open]/category:rotate-90" />
                                                             <span className="truncate">
-                                                                {doc.sdk_label ??
-                                                                    doc.nav_label ??
-                                                                    doc.title}
+                                                                {category}
                                                             </span>
-                                                        </Link>
-
-                                                        {children.length >
-                                                            0 && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    toggleSubmenu(
-                                                                        doc.path,
-                                                                    )
-                                                                }
-                                                                title="Afficher / masquer le sous-menu du SDK"
-                                                                className="flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                                                            >
-                                                                {isExpanded ? (
-                                                                    <ChevronDown className="size-4" />
-                                                                ) : (
-                                                                    <ChevronRight className="size-4" />
+                                                        </span>
+                                                        <span className="flex shrink-0 items-center gap-1.5">
+                                                            {hasActiveInCategory &&
+                                                                !isCategoryOpen && (
+                                                                    <span
+                                                                        className="size-1.5 rounded-full bg-emerald-500"
+                                                                        aria-hidden="true"
+                                                                    />
                                                                 )}
-                                                            </button>
-                                                        )}
-                                                    </div>
+                                                            <span className="font-mono text-[10px] font-medium text-zinc-400 dark:text-zinc-500">
+                                                                {
+                                                                    categoryPageCount
+                                                                }
+                                                            </span>
+                                                        </span>
+                                                    </button>
+                                                </CollapsibleTrigger>
 
-                                                    {children.length > 0 &&
-                                                        isExpanded && (
-                                                            <div className="ml-4 space-y-1 border-l-2 border-emerald-500/30 pl-2.5">
-                                                                {/* 1. SDK Root README (Introduction & Présentation) */}
-                                                                <Link
-                                                                    href={`/docs?doc=${encodeURIComponent(doc.path)}`}
-                                                                    prefetch
-                                                                    className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition ${
-                                                                        isActive
-                                                                            ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
-                                                                            : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/70'
-                                                                    }`}
+                                                <CollapsibleContent className="space-y-1">
+                                                    {entries.map(
+                                                        ({ doc, children }) => {
+                                                            const isActive =
+                                                                currentDoc?.path ===
+                                                                doc.path;
+                                                            const hasActiveChild =
+                                                                children.some(
+                                                                    (c) =>
+                                                                        c.path ===
+                                                                        currentDoc?.path,
+                                                                );
+                                                            const isSdkGroup =
+                                                                children.length >
+                                                                    0 ||
+                                                                Boolean(
+                                                                    doc.sdk_label,
+                                                                );
+                                                            const isExpanded =
+                                                                Boolean(
+                                                                    openSubmenus[
+                                                                        doc.path
+                                                                    ],
+                                                                );
+
+                                                            return (
+                                                                <Collapsible
+                                                                    key={
+                                                                        doc.path
+                                                                    }
+                                                                    open={
+                                                                        isExpanded
+                                                                    }
+                                                                    onOpenChange={(
+                                                                        open,
+                                                                    ) =>
+                                                                        setOpenSubmenus(
+                                                                            (
+                                                                                prev,
+                                                                            ) => ({
+                                                                                ...prev,
+                                                                                [doc.path]:
+                                                                                    open,
+                                                                            }),
+                                                                        )
+                                                                    }
+                                                                    className="group/submenu space-y-1"
                                                                 >
-                                                                    <Sparkles className="size-3.5 shrink-0" />
-                                                                    <span className="truncate">
-                                                                        {doc.nav_label ||
-                                                                            'Introduction'}
-                                                                    </span>
-                                                                </Link>
+                                                                    <div className="flex items-center gap-1">
+                                                                        <Link
+                                                                            href={`/docs?doc=${encodeURIComponent(doc.path)}`}
+                                                                            prefetch
+                                                                            preserveState
+                                                                            className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-sm transition ${
+                                                                                isActive &&
+                                                                                !isSdkGroup
+                                                                                    ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
+                                                                                    : isActive ||
+                                                                                        hasActiveChild
+                                                                                      ? 'bg-muted font-semibold text-foreground'
+                                                                                      : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                                                                            }`}
+                                                                        >
+                                                                            {isSdkGroup ? (
+                                                                                <Package className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                                                            ) : (
+                                                                                <FileText className="size-3.5 shrink-0" />
+                                                                            )}
+                                                                            <span className="truncate">
+                                                                                {doc.sdk_label ??
+                                                                                    doc.nav_label ??
+                                                                                    doc.title}
+                                                                            </span>
+                                                                        </Link>
 
-                                                                {/* 2. Child pages inside sdks/<sdk>/docs/ */}
-                                                                {children.map(
-                                                                    (child) => {
-                                                                        const isChildActive =
-                                                                            currentDoc?.path ===
-                                                                            child.path;
+                                                                        {children.length >
+                                                                            0 && (
+                                                                            <CollapsibleTrigger
+                                                                                asChild
+                                                                            >
+                                                                                <button
+                                                                                    type="button"
+                                                                                    aria-label={`Afficher ou masquer ${doc.sdk_label ?? doc.nav_label ?? doc.title}`}
+                                                                                    title="Afficher / masquer le sous-menu du SDK"
+                                                                                    className="flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                                                                >
+                                                                                    <ChevronRight className="size-4 transition-transform duration-200 group-data-[state=open]/submenu:rotate-90" />
+                                                                                </button>
+                                                                            </CollapsibleTrigger>
+                                                                        )}
+                                                                    </div>
 
-                                                                        return (
+                                                                    {children.length >
+                                                                        0 && (
+                                                                        <CollapsibleContent className="ml-4 space-y-1 border-l-2 border-emerald-500/30 pl-2.5">
+                                                                            {/* 1. SDK Root README (Introduction & Présentation) */}
                                                                             <Link
-                                                                                key={
-                                                                                    child.path
-                                                                                }
-                                                                                href={`/docs?doc=${encodeURIComponent(child.path)}`}
+                                                                                href={`/docs?doc=${encodeURIComponent(doc.path)}`}
                                                                                 prefetch
+                                                                                preserveState
                                                                                 className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition ${
-                                                                                    isChildActive
+                                                                                    isActive
                                                                                         ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
                                                                                         : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/70'
                                                                                 }`}
                                                                             >
-                                                                                {renderChildIcon(
-                                                                                    child.filename,
-                                                                                )}
+                                                                                <Sparkles className="size-3.5 shrink-0" />
                                                                                 <span className="truncate">
-                                                                                    {child.nav_label ||
-                                                                                        child.title}
+                                                                                    {doc.nav_label ||
+                                                                                        'Introduction'}
                                                                                 </span>
                                                                             </Link>
-                                                                        );
-                                                                    },
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                ),
-                            )}
+
+                                                                            {/* 2. Child pages inside sdks/<sdk>/docs/ */}
+                                                                            {children.map(
+                                                                                (
+                                                                                    child,
+                                                                                ) => {
+                                                                                    const isChildActive =
+                                                                                        currentDoc?.path ===
+                                                                                        child.path;
+
+                                                                                    return (
+                                                                                        <Link
+                                                                                            key={
+                                                                                                child.path
+                                                                                            }
+                                                                                            href={`/docs?doc=${encodeURIComponent(child.path)}`}
+                                                                                            prefetch
+                                                                                            preserveState
+                                                                                            className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition ${
+                                                                                                isChildActive
+                                                                                                    ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
+                                                                                                    : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/70'
+                                                                                            }`}
+                                                                                        >
+                                                                                            {renderChildIcon(
+                                                                                                child.filename,
+                                                                                            )}
+                                                                                            <span className="truncate">
+                                                                                                {child.nav_label ||
+                                                                                                    child.title}
+                                                                                            </span>
+                                                                                        </Link>
+                                                                                    );
+                                                                                },
+                                                                            )}
+                                                                        </CollapsibleContent>
+                                                                    )}
+                                                                </Collapsible>
+                                                            );
+                                                        },
+                                                    )}
+                                                </CollapsibleContent>
+                                            </Collapsible>
+                                        );
+                                    },
+                                )}
+                            </div>
                         </div>
                     </aside>
 

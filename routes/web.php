@@ -20,6 +20,7 @@ use App\Http\Controllers\Dashboard\ClientAppController;
 use App\Http\Controllers\Dashboard\ClientSupportController;
 use App\Http\Controllers\Dashboard\DashboardRealtimeController;
 use App\Http\Controllers\DocsController;
+use App\Http\Controllers\Mcp\McpOAuthController;
 use App\Models\PlatformSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -47,6 +48,9 @@ Route::middleware(['auth'])->get('/account-suspended', function (Request $reques
 })->name('account.suspended');
 
 Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): void {
+    Route::get('oauth/authorize', [McpOAuthController::class, 'showAuthorize'])->name('mcp.oauth.authorize');
+    Route::post('oauth/authorize', [McpOAuthController::class, 'decideAuthorize'])->name('mcp.oauth.authorize.decide');
+
     Route::get('dashboard', [ClientAppController::class, 'index'])->name('dashboard');
 
     Route::prefix('dashboard')->name('dashboard.')->group(function (): void {
@@ -78,6 +82,8 @@ Route::middleware(['auth', 'verified', 'not_suspended'])->group(function (): voi
         Route::get('apps/{app}/functions/env', [ClientAppController::class, 'functionEnv'])->name('apps.functions.env');
         Route::get('apps/{app}/mcp', [ClientAppController::class, 'mcp'])->name('apps.mcp');
         Route::put('apps/{app}/mcp', [AppMcpController::class, 'update'])->name('apps.mcp.update');
+        Route::delete('apps/{app}/mcp/tokens/{token}', [AppMcpController::class, 'revokeOAuthToken'])->name('apps.mcp.tokens.revoke');
+        Route::delete('apps/{app}/mcp/tokens', [AppMcpController::class, 'revokeAllOAuthTokens'])->name('apps.mcp.tokens.revoke_all');
         Route::get('apps/{app}/realtime', [ClientAppController::class, 'realtime'])->name('apps.realtime');
         Route::put('apps/{app}/realtime', [AppRealtimeController::class, 'update'])->name('apps.realtime.update');
         Route::post('apps/{app}/realtime/token', [AppRealtimeController::class, 'issueInspectorToken'])->name('apps.realtime.token');

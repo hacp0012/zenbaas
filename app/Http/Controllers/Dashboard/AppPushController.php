@@ -31,6 +31,8 @@ class AppPushController extends Controller
     {
         $this->ensureAppOwnership($request, $app);
 
+        $ownerMaxDevices = $app->ownerMaxConnectionsLimit();
+
         $validated = $request->validate([
             'enabled' => ['required', 'boolean'],
             'require_auth_to_register' => ['required', 'boolean'],
@@ -40,8 +42,10 @@ class AppPushController extends Controller
             'allow_ws_push' => ['required', 'boolean'],
             'allow_unifiedpush' => ['required', 'boolean'],
             'default_ttl_seconds' => ['required', 'integer', 'min:60', 'max:2419200'],
-            'max_devices' => ['required', 'integer', 'min:1', 'max:100000'],
+            'max_devices' => ['required', 'integer', 'min:1', "max:{$ownerMaxDevices}"],
             'vapid_subject' => ['required', 'string', 'max:160'],
+        ], [
+            'max_devices.max' => "Votre compte est limité à {$ownerMaxDevices} appareil(s) Push maximum par application.",
         ]);
 
         $app->ensurePushKey();

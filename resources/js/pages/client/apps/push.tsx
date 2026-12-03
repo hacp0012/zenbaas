@@ -66,6 +66,7 @@ export default function ClientAppPush({
     apiBaseUrl,
     pushKey,
     pushSettings,
+    accountMaxDevices = 100,
     pushOverview,
     pushServer,
     unifiedPushBaseUrl,
@@ -74,6 +75,7 @@ export default function ClientAppPush({
     apiBaseUrl: string;
     pushKey: string;
     pushSettings: ZenbasePushSettings;
+    accountMaxDevices?: number;
     pushOverview: ZenbasePushOverview;
     pushServer: { configured: boolean; online: boolean };
     unifiedPushBaseUrl: string;
@@ -838,15 +840,37 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                                             id="push-max-devices"
                                             type="number"
                                             min={1}
-                                            max={100000}
+                                            max={accountMaxDevices}
                                             value={form.data.max_devices}
                                             onChange={(e) =>
                                                 form.setData(
                                                     'max_devices',
-                                                    Number(e.target.value),
+                                                    Math.min(
+                                                        accountMaxDevices,
+                                                        Math.max(
+                                                            1,
+                                                            Number(
+                                                                e.target.value,
+                                                            ) || 1,
+                                                        ),
+                                                    ),
                                                 )
                                             }
                                         />
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Plafond autorisé par votre compte :{' '}
+                                            <span className="font-mono font-medium text-foreground">
+                                                {accountMaxDevices.toLocaleString(
+                                                    'fr-FR',
+                                                )}
+                                            </span>{' '}
+                                            appareil(s) par app.
+                                        </p>
+                                        {form.errors.max_devices && (
+                                            <p className="text-xs text-red-500">
+                                                {form.errors.max_devices}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
 

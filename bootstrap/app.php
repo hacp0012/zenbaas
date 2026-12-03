@@ -13,6 +13,7 @@ use App\Http\Middleware\VerifyApiKey;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -59,6 +60,26 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->is('mcp') || $request->is('mcp/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (PostTooLargeException $exception, Request $request) {
+            if (! ($request->is('api/*') || $request->is('mcp') || $request->is('mcp/*') || $request->expectsJson())) {
+                return null;
+            }
+
+            $postMaxSize = (string) ini_get('post_max_size');
+            $uploadMaxFilesize = (string) ini_get('upload_max_filesize');
+            $appMaxUploadMb = max(1, min(2048, (int) config('zenbase.storage.max_upload_mb', 100)));
+
+            return response()->json([
+                'data' => null,
+                'error' => "Requête trop volumineuse : le serveur PHP limite actuellement la taille POST à {$postMaxSize} (upload_max_filesize={$uploadMaxFilesize}, limite applicative={$appMaxUploadMb} Mo).",
+                'meta' => [
+                    'php_post_max_size' => $postMaxSize,
+                    'php_upload_max_filesize' => $uploadMaxFilesize,
+                    'app_max_upload_mb' => $appMaxUploadMb,
+                ],
+            ], 413);
+        });
 
         $exceptions->render(function (NotFoundHttpException $exception, Request $request) {
             if ($request->is('api/*') || $request->is('mcp') || $request->is('mcp/*') || $request->expectsJson()) {

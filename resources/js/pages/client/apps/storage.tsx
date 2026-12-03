@@ -70,6 +70,8 @@ type StorageQuota = {
     max_storage_mb: number | null;
     max_storage_bytes: number | null;
     remaining_bytes: number | null;
+    max_upload_mb?: number;
+    max_upload_bytes?: number;
 };
 
 type StorageFilters = {
@@ -1331,7 +1333,9 @@ export default function ClientAppStorage({
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="upload-files">
-                                Fichiers (jusqu&apos;à 50 Mo par fichier)
+                                Fichiers (jusqu&apos;à{' '}
+                                {storageQuota?.max_upload_mb ?? 100} Mo par
+                                fichier)
                             </Label>
                             <Input
                                 id="upload-files"

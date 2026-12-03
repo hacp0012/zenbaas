@@ -230,6 +230,18 @@ export type ZenbaseMcpPromptInfo = {
     arguments: ZenbaseMcpPromptArgumentInfo[];
 };
 
+export type ZenbaseMcpOAuthSession = {
+    id: string;
+    client_name: string;
+    client_uri: string | null;
+    scope: string;
+    resource: string | null;
+    created_at: string | null;
+    last_used_at: string | null;
+    access_expires_at: string;
+    refresh_expires_at: string | null;
+};
+
 export type ZenbaseAgentSkillInfo = {
     slug: string;
     title: string;

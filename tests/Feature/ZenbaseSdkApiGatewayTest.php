@@ -323,3 +323,59 @@ test('sdk api supports count, paginate, upsert, password update, and storage usa
 
     app(TenantManagerService::class)->deleteDatabase($app);
 });
+
+test('storage api allows uploads above 20 mb up to configured max upload limit and exposes limit in usage', function () {
+    Storage::fake('public');
+
+    $owner = User::factory()->create(['max_storage_mb' => 500]);
+    $app = App::factory()->for($owner)->create();
+    $headers = ['X-Zenbase-Api-Key' => $app->secret_key];
+
+    $this->getJson('/api/v1/storage/usage', $headers)
+        ->assertOk()
+        ->assertJsonPath('data.max_upload_mb', 100)
+        ->assertJsonPath('data.max_upload_bytes', 100 * 1024 * 1024);
+
+    // 30 MB MP3 upload succeeds under the new 100 MB default limit
+    $this->postJson('/api/v1/storage/upload', [
+        'file' => UploadedFile::fake()->create('enseignement-long.mp3', 30720, 'audio/mpeg'),
+        'folder' => '/audios',
+    ], $headers)->assertCreated();
+
+    // Respect custom configured limit via config('zenbase.storage.max_upload_mb')
+    config()->set('zenbase.storage.max_upload_mb', 2);
+
+    $this->postJson('/api/v1/storage/upload', [
+        'file' => UploadedFile::fake()->create('too-big.mp3', 3072, 'audio/mpeg'),
+        'folder' => '/audios',
+    ], $headers)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['file']);
+
+    app(TenantManagerService::class)->deleteDatabase($app);
+});
+
+test('api returns structured zenbase json 413 when post payload exceeds php post_max_size', function () {
+    $app = App::factory()->create();
+
+    $response = $this->withHeaders([
+        'X-Zenbase-Api-Key' => $app->secret_key,
+    ])->call('POST', '/api/v1/storage/upload', [], [], [], [
+        'CONTENT_LENGTH' => (string) (500 * 1024 * 1024),
+        'HTTP_ACCEPT' => 'application/json',
+    ]);
+
+    $response->assertStatus(413)
+        ->assertJsonPath('data', null)
+        ->assertJsonStructure([
+            'data',
+            'error',
+            'meta' => [
+                'php_post_max_size',
+                'php_upload_max_filesize',
+                'app_max_upload_mb',
+            ],
+        ]);
+
+    app(TenantManagerService::class)->deleteDatabase($app);
+});

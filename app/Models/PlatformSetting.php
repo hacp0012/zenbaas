@@ -91,7 +91,7 @@ class PlatformSetting extends Model
             'default_realtime_max_payload_kb' => max(1, min(256, (int) config('zenbase.realtime.default_max_payload_kb', 32))),
             'default_realtime_require_auth' => false,
             'default_push_enabled' => false,
-            'default_push_max_devices' => 10000,
+            'default_push_max_devices' => max(1, min(10000, (int) config('zenbase.realtime.default_max_connections', 100))),
             'default_push_default_ttl_seconds' => 86400,
             'default_push_require_auth_to_register' => false,
             'default_push_allow_secret_key_send' => true,

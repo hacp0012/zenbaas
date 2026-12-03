@@ -50,8 +50,10 @@ class StorageApiController extends Controller
      */
     public function upload(Request $request): JsonResponse
     {
+        $maxUploadKb = $this->storageManager->maxUploadKilobytes();
+
         $request->validate([
-            'file' => ['required', 'file', 'max:20480'],
+            'file' => ['required', 'file', "max:{$maxUploadKb}"],
             'path' => ['nullable', 'string', 'max:255'],
             'folder' => ['nullable', 'string', 'max:255'],
             'optimize' => ['nullable', 'boolean'],

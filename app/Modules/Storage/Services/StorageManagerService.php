@@ -19,6 +19,30 @@ class StorageManagerService
     public function __construct(public ImageTransformService $imageTransformer) {}
 
     /**
+     * Return the configured maximum allowed single-file upload size in megabytes.
+     */
+    public function maxUploadMb(): int
+    {
+        return max(1, min(2048, (int) config('zenbase.storage.max_upload_mb', 100)));
+    }
+
+    /**
+     * Return the configured maximum allowed single-file upload size in kilobytes (for Laravel's `max:` rule).
+     */
+    public function maxUploadKilobytes(): int
+    {
+        return $this->maxUploadMb() * 1024;
+    }
+
+    /**
+     * Return the configured maximum allowed single-file upload size in bytes.
+     */
+    public function maxUploadBytes(): int
+    {
+        return $this->maxUploadMb() * 1024 * 1024;
+    }
+
+    /**
      * Ensure that the application owner has enough remaining storage quota for incoming bytes.
      *
      * @throws StorageQuotaExceededException
@@ -88,7 +112,9 @@ class StorageManagerService
      *     user_used_bytes: int,
      *     max_storage_mb: int|null,
      *     max_storage_bytes: int|null,
-     *     remaining_bytes: int|null
+     *     remaining_bytes: int|null,
+     *     max_upload_mb: int,
+     *     max_upload_bytes: int
      * }
      */
     public function getStorageUsageSummary(App $app): array
@@ -108,6 +134,8 @@ class StorageManagerService
             'max_storage_mb' => $maxStorageMb,
             'max_storage_bytes' => $maxStorageBytes,
             'remaining_bytes' => $remainingBytes,
+            'max_upload_mb' => $this->maxUploadMb(),
+            'max_upload_bytes' => $this->maxUploadBytes(),
         ];
     }
 

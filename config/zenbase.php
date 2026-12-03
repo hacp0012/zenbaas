@@ -71,6 +71,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Storage Uploads (API v1 & Dashboard)
+    |--------------------------------------------------------------------------
+    |
+    | Maximum allowed size (in megabytes) for a single uploaded file via both
+    | the SDK API (`POST /api/v1/storage/upload`) and the Dashboard uploader.
+    | Your web server (`client_max_body_size` / `LimitRequestBody`) and PHP
+    | (`upload_max_filesize` / `post_max_size`) must also allow at least this
+    | size.
+    |
+    */
+
+    'storage' => [
+        'max_upload_mb' => max(1, min(2048, (int) env('ZENBASE_STORAGE_MAX_UPLOAD_MB', 100))),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Server-Side Image Optimization & Transformations (Storage)
     |--------------------------------------------------------------------------
     |
@@ -93,6 +110,37 @@ return [
         'rate_limit_per_minute' => max(5, min(600, (int) env('ZENBASE_IMAGES_RATE_LIMIT_PER_MINUTE', 60))),
         'cache_disk' => (string) env('ZENBASE_IMAGES_CACHE_DISK', 'local'),
         'cache_dir' => trim((string) env('ZENBASE_IMAGES_CACHE_DIR', 'image-cache'), '/'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Native MCP OAuth 2.1 Authorization Server (PKCE + DCR + RFC 9728/8414)
+    |--------------------------------------------------------------------------
+    |
+    | Powers zero-copy-paste MCP authentication for Cursor, Claude Code, VS Code,
+    | Antigravity, Windsurf, and MCP Inspector without requiring Passport.
+    |
+    */
+
+    'mcp_oauth' => [
+        'code_ttl_seconds' => max(60, min(900, (int) env('ZENBASE_MCP_OAUTH_CODE_TTL', 300))),
+        'access_token_ttl_seconds' => max(300, min(86400, (int) env('ZENBASE_MCP_OAUTH_ACCESS_TTL', 3600))),
+        'refresh_token_ttl_seconds' => max(3600, min(7776000, (int) env('ZENBASE_MCP_OAUTH_REFRESH_TTL', 2592000))),
+        'custom_schemes' => array_values(array_unique(array_filter(array_map(
+            static fn (string $scheme): string => strtolower(trim($scheme)),
+            [
+                'claude',
+                'cursor',
+                'vscode',
+                'vscode-insiders',
+                'windsurf',
+                'antigravity',
+                'zed',
+                'raycast',
+                'trae',
+                ...explode(',', (string) env('ZENBASE_MCP_OAUTH_CUSTOM_SCHEMES', '')),
+            ],
+        )))),
     ],
 
 ];

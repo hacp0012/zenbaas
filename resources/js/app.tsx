@@ -5,6 +5,7 @@ import { initializeTheme } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import ClientAppLayout from '@/layouts/client-app-layout';
+import EmptyLayout from '@/layouts/empty-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 
 const rawAppName = import.meta.env.VITE_APP_NAME;
@@ -15,14 +16,18 @@ void createInertiaApp({
     layout: (name) => {
         switch (true) {
             case name === 'welcome':
-            case name === 'auth/account-suspended':
             case name.startsWith('docs/'):
                 return null;
+            case name === 'auth/account-suspended':
+            case name.startsWith('mcp/'):
+            case name.startsWith('errors/'):
+                return EmptyLayout;
             case name.startsWith('auth/'):
                 return AuthLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
-            case name.startsWith('client/apps/') && name !== 'client/apps/index':
+            case name.startsWith('client/apps/') &&
+                name !== 'client/apps/index':
                 return ClientAppLayout;
             default:
                 return AppLayout;

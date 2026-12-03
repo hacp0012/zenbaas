@@ -134,10 +134,12 @@ class AppStorageController extends Controller
     {
         $this->ensureAppOwnership($request, $app);
 
+        $maxUploadKb = $this->storageManager->maxUploadKilobytes();
+
         $validated = $request->validate([
-            'file' => ['nullable', 'file', 'max:51200'],
+            'file' => ['nullable', 'file', "max:{$maxUploadKb}"],
             'files' => ['nullable', 'array'],
-            'files.*' => ['file', 'max:51200'],
+            'files.*' => ['file', "max:{$maxUploadKb}"],
             'folder' => ['nullable', 'string', 'max:120'],
             'path' => ['nullable', 'string', 'max:255'],
         ]);

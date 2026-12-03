@@ -4,19 +4,26 @@ use App\Models\App;
 use App\Models\User;
 use App\Services\TenantManagerService;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
 
-test('application owner can manage Zenbase Push settings, keys, service worker, and test sends', function () {
+test('application owner can manage Zenbase Push settings within account device quota, keys, service worker, and test sends', function () {
     config()->set('zenbase.realtime.enabled', false);
     Http::fake();
 
-    $owner = User::factory()->create();
+    $owner = User::factory()->create(['max_connections_per_app' => 100]);
     $app = App::factory()->create(['user_id' => $owner->id]);
     $initialPushKey = (string) $app->push_key;
 
     $this->actingAs($owner)
         ->get(route('dashboard.apps.push', $app))
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('client/apps/push')
+            ->where('pushSettings.max_devices', 100)
+            ->where('accountMaxDevices', 100)
+        );
 
+    // Exceeding account quota is rejected with validation error
     $this->actingAs($owner)
         ->put(route('dashboard.apps.push.update', $app), [
             'enabled' => true,
@@ -30,10 +37,27 @@ test('application owner can manage Zenbase Push settings, keys, service worker, 
             'max_devices' => 5000,
             'vapid_subject' => 'mailto:alerts@example.com',
         ])
+        ->assertSessionHasErrors('max_devices');
+
+    // Within account quota succeeds
+    $this->actingAs($owner)
+        ->put(route('dashboard.apps.push.update', $app), [
+            'enabled' => true,
+            'require_auth_to_register' => false,
+            'allow_secret_key_send' => true,
+            'allow_public_key_send' => false,
+            'allow_web_push' => true,
+            'allow_ws_push' => true,
+            'allow_unifiedpush' => true,
+            'default_ttl_seconds' => 43200,
+            'max_devices' => 80,
+            'vapid_subject' => 'mailto:alerts@example.com',
+        ])
         ->assertRedirect();
 
     $app->refresh();
     expect($app->pushSettings()['enabled'])->toBeTrue()
+        ->and($app->pushSettings()['max_devices'])->toBe(80)
         ->and($app->pushSettings()['vapid_public_key'])->not->toBeNull()
         ->and($app->vapidPrivateKey())->not->toBeNull();
 
@@ -64,6 +88,40 @@ test('application owner can manage Zenbase Push settings, keys, service worker, 
         ->assertJsonPath('data.targeted', 0);
 
     app(TenantManagerService::class)->deleteDatabase($app);
+});
+
+test('push max devices reflects custom user quota and clamps legacy 10000 values to owner limit', function () {
+    config()->set('zenbase.realtime.enabled', false);
+
+    // User with custom 350 quota inherits 350 by default on a fresh app
+    $customUser = User::factory()->create(['max_connections_per_app' => 350]);
+    $customApp = App::factory()->create(['user_id' => $customUser->id, 'settings' => []]);
+
+    $this->actingAs($customUser)
+        ->get(route('dashboard.apps.push', $customApp))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('client/apps/push')
+            ->where('pushSettings.max_devices', 350)
+            ->where('accountMaxDevices', 350)
+        );
+
+    // Existing app that previously stored 10000 is clamped to the owner's 100 quota
+    $defaultUser = User::factory()->create(['max_connections_per_app' => null]);
+    $legacyApp = App::factory()->create([
+        'user_id' => $defaultUser->id,
+        'settings' => [
+            'push' => [
+                'enabled' => true,
+                'max_devices' => 10000,
+            ],
+        ],
+    ]);
+
+    expect($legacyApp->pushSettings()['max_devices'])->toBe(100);
+
+    app(TenantManagerService::class)->deleteDatabase($customApp);
+    app(TenantManagerService::class)->deleteDatabase($legacyApp);
 });
 
 test('non-owners receive 404 on dashboard push routes', function () {
@@ -102,6 +160,7 @@ test('admin can configure global default Realtime and Push settings inherited by
             'default_user_expiration_days' => null,
             'default_user_max_storage_mb' => 250,
             'default_user_max_apps' => 3,
+            'default_user_max_connections_per_app' => 500,
             'default_rate_limit_enabled' => true,
             'default_rate_limit_key_by' => 'app',
             'default_api_rate_limit' => 120,
@@ -114,7 +173,7 @@ test('admin can configure global default Realtime and Push settings inherited by
             'default_realtime_max_payload_kb' => 64,
             'default_realtime_require_auth' => true,
             'default_push_enabled' => true,
-            'default_push_max_devices' => 25000,
+            'default_push_max_devices' => 500,
             'default_push_default_ttl_seconds' => 172800,
             'default_push_require_auth_to_register' => true,
             'default_push_allow_secret_key_send' => false,
@@ -122,7 +181,8 @@ test('admin can configure global default Realtime and Push settings inherited by
         ])
         ->assertRedirect();
 
-    $newApp = App::factory()->create(['settings' => []]);
+    $owner = User::factory()->create(['max_connections_per_app' => null]);
+    $newApp = App::factory()->create(['user_id' => $owner->id, 'settings' => []]);
 
     expect($newApp->realtimeSettings())->toMatchArray([
         'enabled' => true,
@@ -133,7 +193,7 @@ test('admin can configure global default Realtime and Push settings inherited by
 
     expect($newApp->pushSettings())->toMatchArray([
         'enabled' => true,
-        'max_devices' => 25000,
+        'max_devices' => 500,
         'default_ttl_seconds' => 172800,
         'require_auth_to_register' => true,
         'allow_secret_key_send' => false,

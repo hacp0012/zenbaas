@@ -145,6 +145,16 @@ class App extends Model
     }
 
     /**
+     * Get the MCP OAuth 2.1 client sessions linked to this application.
+     *
+     * @return HasMany<McpOAuthToken, $this>
+     */
+    public function mcpOAuthTokens(): HasMany
+    {
+        return $this->hasMany(McpOAuthToken::class);
+    }
+
+    /**
      * Return the default Database security rules policy for an application.
      *
      * @return array{default_rules_policy: 'open'|'deny'}
@@ -458,6 +468,12 @@ class App extends Model
             ? trim($configured['vapid_public_key'])
             : null;
 
+        $ownerLimit = $this->ownerMaxConnectionsLimit();
+        $ownerHasExplicitQuota = $this->user instanceof User && $this->user->max_connections_per_app !== null;
+        $requestedMaxDevices = array_key_exists('max_devices', $configured)
+            ? (int) $configured['max_devices']
+            : ($ownerHasExplicitQuota ? $ownerLimit : $defaults['max_devices']);
+
         return [
             'enabled' => array_key_exists('enabled', $configured)
                 ? (bool) $configured['enabled']
@@ -481,10 +497,15 @@ class App extends Model
                 ? (bool) $configured['allow_unifiedpush']
                 : $defaults['allow_unifiedpush'],
             'default_ttl_seconds' => max(60, min(2419200, (int) ($configured['default_ttl_seconds'] ?? $defaults['default_ttl_seconds']))),
-            'max_devices' => max(1, min(100000, (int) ($configured['max_devices'] ?? $defaults['max_devices']))),
+            'max_devices' => $this->resolveEffectiveMaxPushDevices($requestedMaxDevices, $ownerLimit),
             'vapid_subject' => $subject,
             'vapid_public_key' => $publicKey,
         ];
+    }
+
+    private function resolveEffectiveMaxPushDevices(int $requested, int $ownerLimit): int
+    {
+        return max(1, min($ownerLimit, 100000, $requested));
     }
 
     /**
