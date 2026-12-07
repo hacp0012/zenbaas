@@ -12,6 +12,11 @@ export type UseAppearanceReturn = {
 const listeners = new Set<() => void>();
 let currentAppearance: Appearance = 'system';
 
+export const THEME_COLORS: Record<ResolvedAppearance, string> = {
+    light: '#059669',
+    dark: '#040506',
+};
+
 const prefersDark = (): boolean => {
     if (typeof window === 'undefined') {
         return false;
@@ -41,6 +46,31 @@ const isDarkMode = (appearance: Appearance): boolean => {
     return appearance === 'dark' || (appearance === 'system' && prefersDark());
 };
 
+const syncThemeColorMeta = (isDark: boolean): void => {
+    if (typeof document === 'undefined') {
+        return;
+    }
+
+    const color = isDark ? THEME_COLORS.dark : THEME_COLORS.light;
+    const existingMetas = document.querySelectorAll<HTMLMetaElement>(
+        'meta[name="theme-color"]',
+    );
+
+    if (existingMetas.length === 0) {
+        const meta = document.createElement('meta');
+        meta.name = 'theme-color';
+        meta.content = color;
+        document.head.appendChild(meta);
+
+        return;
+    }
+
+    const [primaryMeta, ...duplicateMetas] = Array.from(existingMetas);
+    duplicateMetas.forEach((meta) => meta.remove());
+    primaryMeta.removeAttribute('media');
+    primaryMeta.setAttribute('content', color);
+};
+
 const applyTheme = (appearance: Appearance): void => {
     if (typeof document === 'undefined') {
         return;
@@ -50,6 +80,7 @@ const applyTheme = (appearance: Appearance): void => {
 
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+    syncThemeColorMeta(isDark);
 };
 
 const subscribe = (callback: () => void) => {
@@ -68,7 +99,10 @@ const mediaQuery = (): MediaQueryList | null => {
     return window.matchMedia('(prefers-color-scheme: dark)');
 };
 
-const handleSystemThemeChange = (): void => applyTheme(currentAppearance);
+const handleSystemThemeChange = (): void => {
+    applyTheme(currentAppearance);
+    notify();
+};
 
 export function initializeTheme(): void {
     if (typeof window === 'undefined') {

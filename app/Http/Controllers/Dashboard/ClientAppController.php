@@ -492,6 +492,7 @@ class ClientAppController extends Controller
             'stubsContent' => $stubsContent,
             'jsStubsContent' => $jsStubsContent,
             'jsRunnerConfigured' => $this->isJsFunctionsRunnerConfigured(),
+            'maxFunctionsPerApp' => $app->user?->maxFunctionsPerApp(),
             'globalEnv' => is_array($app->settings['env_variables'] ?? null) ? $app->settings['env_variables'] : [],
         ]);
     }
@@ -519,6 +520,7 @@ class ClientAppController extends Controller
             'stubsContent' => $stubsContent,
             'jsStubsContent' => $jsStubsContent,
             'jsRunnerConfigured' => $this->isJsFunctionsRunnerConfigured(),
+            'maxFunctionsPerApp' => $app->user?->maxFunctionsPerApp(),
             'globalEnv' => is_array($app->settings['env_variables'] ?? null) ? $app->settings['env_variables'] : [],
         ]);
     }

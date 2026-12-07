@@ -3,6 +3,7 @@
     $seoDescription = 'Zenbase est une plateforme Backend-as-a-Service (BaaS) multi-tenant propulsée par Laravel et SQLite JSON1 isolé : API NoSQL instantanées, Authentification JWT & OTP, stockage de fichiers, Web Functions PHP serverless et Serveur MCP natif.';
     $seoUrl = url()->current();
     $seoImage = asset('og-image.png');
+    $initialThemeColor = ($appearance ?? 'system') === 'dark' ? '#040506' : '#059669';
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @class(['dark' => ($appearance ?? 'system') == 'dark'])>
@@ -16,8 +17,7 @@
         <meta name="keywords" content="Zenbase, BaaS, Backend as a Service, Laravel, SQLite JSON1, API NoSQL, Authentification OTP, JWT, Web Functions PHP, Serveur MCP, multi-tenant">
         <meta name="author" content="Zenbase">
         <meta name="robots" content="index, follow">
-        <meta name="theme-color" content="#059669" media="(prefers-color-scheme: light)">
-        <meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)">
+        <meta name="theme-color" content="{{ $initialThemeColor }}">
         <link rel="canonical" href="{{ $seoUrl }}">
 
         {{-- Open Graph / Link Preview (WhatsApp, LinkedIn, Facebook, Slack, Discord) --}}
@@ -54,17 +54,19 @@
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
         </script>
 
-        {{-- Inline script to detect system dark mode preference and apply it immediately --}}
+        {{-- Inline script to detect system dark mode preference and apply theme + PWA theme-color immediately --}}
         <script>
             (function() {
                 const appearance = '{{ $appearance ?? "system" }}';
+                const isDark = appearance === 'dark' || (appearance === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
-                if (appearance === 'system') {
-                    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                if (isDark) {
+                    document.documentElement.classList.add('dark');
+                }
 
-                    if (prefersDark) {
-                        document.documentElement.classList.add('dark');
-                    }
+                const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+                if (themeColorMeta) {
+                    themeColorMeta.setAttribute('content', isDark ? '#040506' : '#059669');
                 }
             })();
         </script>

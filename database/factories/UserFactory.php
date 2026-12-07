@@ -35,6 +35,7 @@ class UserFactory extends Factory
             'max_storage_mb' => 100,
             'max_connections_per_app' => 10,
             'max_push_devices_per_app' => 10,
+            'max_functions_per_app' => 2,
             'expires_at' => null,
             'remember_token' => Str::random(10),
             'two_factor_secret' => null,

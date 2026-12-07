@@ -1326,8 +1326,6 @@ export default function ClientAppDatabase({
                                                 <div className="flex shrink-0 items-center justify-between">
                                                     <Label className="text-xs font-semibold">
                                                         Champs du Document
-                                                        (Style Firebase
-                                                        Firestore)
                                                     </Label>
                                                     {(!activeSchema ||
                                                         !activeSchema.strict) && (

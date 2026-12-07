@@ -13,11 +13,13 @@ import {
     SlidersHorizontal,
     TerminalSquare,
     Trash2,
+    Upload,
 } from 'lucide-react';
-import { useState } from 'react';
-import type { FormEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
 import { FloatingSidePanel } from '@/components/floating-side-panel';
+import { MonacoCodeEditor } from '@/components/monaco-code-editor';
 import { PrismCodeBlock } from '@/components/prism-code-block';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -92,6 +94,57 @@ function entriesToRecord(entries: EnvEntry[]): Record<string, string> {
     return out;
 }
 
+function parseDotEnvText(rawText: string): Record<string, string> {
+    const parsed: Record<string, string> = {};
+    const lines = rawText.split(/\r?\n/);
+
+    for (const line of lines) {
+        let trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) {
+            continue;
+        }
+
+        if (/^export\s+/.test(trimmed)) {
+            trimmed = trimmed.replace(/^export\s+/, '').trim();
+        }
+
+        const eqIdx = trimmed.indexOf('=');
+        if (eqIdx === -1) {
+            continue;
+        }
+
+        const key = trimmed
+            .slice(0, eqIdx)
+            .trim()
+            .replace(/[^a-zA-Z0-9_]/g, '_');
+        let value = trimmed.slice(eqIdx + 1).trim();
+
+        if (
+            (value.startsWith('"') &&
+                value.endsWith('"') &&
+                value.length >= 2) ||
+            (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+        ) {
+            const quote = value[0];
+            value = value.slice(1, -1);
+            if (quote === '"') {
+                value = value.replace(/\\"/g, '"').replace(/\\n/g, '\n');
+            }
+        } else {
+            const inlineCommentIdx = value.search(/\s+#/);
+            if (inlineCommentIdx !== -1) {
+                value = value.slice(0, inlineCommentIdx).trim();
+            }
+        }
+
+        if (key) {
+            parsed[key] = value;
+        }
+    }
+
+    return parsed;
+}
+
 export default function ClientAppFunctionEnv({
     app,
     globalEnv = {},
@@ -143,7 +196,16 @@ export default function ClientAppFunctionEnv({
                 : 'js';
         });
     const [rawDotEnvText, setRawDotEnvText] = useState('');
+    const [loadedDotEnvFileName, setLoadedDotEnvFileName] = useState<
+        string | null
+    >(null);
+    const dotEnvFileInputRef = useRef<HTMLInputElement | null>(null);
     const [confirmClearAllOpen, setConfirmClearAllOpen] = useState(false);
+
+    const parsedDotEnvPreviewCount = useMemo(
+        () => Object.keys(parseDotEnvText(rawDotEnvText)).length,
+        [rawDotEnvText],
+    );
 
     function handleSelectScope(nextScope: string) {
         setSelectedScope(nextScope);
@@ -204,39 +266,37 @@ export default function ClientAppFunctionEnv({
         );
     }
 
+    async function handleDotEnvFileSelect(e: ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0];
+        if (!file) {
+            return;
+        }
+
+        try {
+            const content = await file.text();
+            setRawDotEnvText(content);
+            setLoadedDotEnvFileName(file.name);
+        } finally {
+            e.target.value = '';
+        }
+    }
+
     function handleImportDotEnv(e: FormEvent) {
         e.preventDefault();
-        const lines = rawDotEnvText.split(/\r?\n/);
-        const merged = entriesToRecord(entries);
-
-        for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith('#')) {
-                continue;
-            }
-            const eqIdx = trimmed.indexOf('=');
-            if (eqIdx === -1) {
-                continue;
-            }
-            const k = trimmed
-                .slice(0, eqIdx)
-                .trim()
-                .replace(/[^a-zA-Z0-9_]/g, '_');
-            let v = trimmed.slice(eqIdx + 1).trim();
-            if (
-                (v.startsWith('"') && v.endsWith('"')) ||
-                (v.startsWith("'") && v.endsWith("'"))
-            ) {
-                v = v.slice(1, -1);
-            }
-            if (k) {
-                merged[k] = v;
-            }
+        const parsed = parseDotEnvText(rawDotEnvText);
+        if (Object.keys(parsed).length === 0) {
+            return;
         }
+
+        const merged = {
+            ...entriesToRecord(entries),
+            ...parsed,
+        };
 
         const nextEntries = recordToEntries(merged);
         setEntries(nextEntries);
         setRawDotEnvText('');
+        setLoadedDotEnvFileName(null);
         setImportModalOpen(false);
         saveEntriesToBackend(nextEntries);
     }
@@ -769,30 +829,95 @@ export default function ClientAppFunctionEnv({
             </FloatingSidePanel>
 
             {/* Modal : Importer un bloc .env */}
-            <Dialog open={importModalOpen} onOpenChange={setImportModalOpen}>
-                <DialogContent className="sm:max-w-lg">
+            <Dialog
+                open={importModalOpen}
+                onOpenChange={(open) => {
+                    setImportModalOpen(open);
+                    if (!open) {
+                        setLoadedDotEnvFileName(null);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>
                             Importer des variables au format .env
                         </DialogTitle>
                         <DialogDescription>
-                            Collez vos paires{' '}
+                            Chargez un fichier{' '}
+                            <code className="font-mono">.env</code> local ou
+                            collez vos paires{' '}
                             <code className="font-mono">CLE=VALEUR</code>{' '}
-                            ci-dessous. Elles seront fusionnées avec les
-                            variables existantes.
+                            ci-dessous. Vous pouvez prévisualiser et modifier le
+                            contenu avant de fusionner avec les variables
+                            existantes.
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleImportDotEnv} className="space-y-4">
-                        <textarea
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                    ref={dotEnvFileInputRef}
+                                    type="file"
+                                    accept=".env,.env.local,.env.development,.env.production,.env.staging,.env.example,.txt,text/plain"
+                                    onChange={(e) =>
+                                        void handleDotEnvFileSelect(e)
+                                    }
+                                    className="hidden"
+                                />
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        dotEnvFileInputRef.current?.click()
+                                    }
+                                >
+                                    <Upload className="mr-1.5 size-3.5" />
+                                    Charger un fichier .env
+                                </Button>
+                                {loadedDotEnvFileName && (
+                                    <Badge
+                                        variant="secondary"
+                                        className="font-mono text-xs"
+                                    >
+                                        {loadedDotEnvFileName}
+                                    </Badge>
+                                )}
+                            </div>
+                            <Badge
+                                variant={
+                                    parsedDotEnvPreviewCount > 0
+                                        ? 'secondary'
+                                        : 'outline'
+                                }
+                                className="font-mono text-xs"
+                            >
+                                {parsedDotEnvPreviewCount}{' '}
+                                {parsedDotEnvPreviewCount > 1
+                                    ? 'variables détectées'
+                                    : 'variable détectée'}
+                            </Badge>
+                        </div>
+
+                        <MonacoCodeEditor
                             value={rawDotEnvText}
-                            onChange={(e) => setRawDotEnvText(e.target.value)}
-                            placeholder={
-                                'STRIPE_SECRET_KEY=sk_live_123456\nWEBHOOK_URL=https://exemple.com/hook\nAPP_ENV=production'
-                            }
-                            rows={6}
-                            className="w-full rounded-lg border bg-background p-3 font-mono text-xs"
-                            required
+                            onChange={setRawDotEnvText}
+                            language="dotenv"
+                            height={340}
+                            className="border border-border"
                         />
+
+                        <p className="text-xs text-muted-foreground">
+                            Format attendu :{' '}
+                            <code className="font-mono">
+                                STRIPE_SECRET_KEY=&quot;sk_live_...&quot;
+                            </code>{' '}
+                            · Les lignes de commentaires (
+                            <code className="font-mono">#</code>) et les lignes
+                            vides sont ignorées.
+                        </p>
+
                         <DialogFooter>
                             <Button
                                 type="button"
@@ -801,7 +926,10 @@ export default function ClientAppFunctionEnv({
                             >
                                 Annuler
                             </Button>
-                            <Button type="submit">
+                            <Button
+                                type="submit"
+                                disabled={parsedDotEnvPreviewCount === 0}
+                            >
                                 Importer et enregistrer
                             </Button>
                         </DialogFooter>

@@ -240,6 +240,32 @@ class App extends Model
     }
 
     /**
+     * Return the per-application Web Functions quota summary for this application.
+     *
+     * @return array{
+     *     current: int,
+     *     max_per_app: int|null,
+     *     remaining: int|null,
+     *     unlimited: bool,
+     *     can_create: bool
+     * }
+     */
+    public function functionsQuotaSummary(?int $currentCount = null): array
+    {
+        $current = $currentCount ?? $this->functions()->count();
+        $maxPerApp = $this->user?->maxFunctionsPerApp();
+        $unlimited = $maxPerApp === null;
+
+        return [
+            'current' => $current,
+            'max_per_app' => $maxPerApp,
+            'remaining' => $unlimited ? null : max(0, $maxPerApp - $current),
+            'unlimited' => $unlimited,
+            'can_create' => $unlimited || $current < $maxPerApp,
+        ];
+    }
+
+    /**
      * Return the default MCP configuration for an application.
      *
      * @return array{

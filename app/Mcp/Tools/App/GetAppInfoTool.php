@@ -17,7 +17,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('get_app_info')]
-#[Description('Get metadata, resource counts, CORS origins, available environment variable keys (never secret values), storage usage, and active MCP permissions for the current Zenbase application.')]
+#[Description('Get metadata, resource counts, CORS origins, available environment variable keys (never secret values), storage usage, Web Functions per-app quota, and active MCP permissions for the current Zenbase application.')]
 #[IsReadOnly]
 class GetAppInfoTool extends Tool
 {
@@ -37,6 +37,7 @@ class GetAppInfoTool extends Tool
         $this->tenantManager->connect($app);
 
         $collections = $this->databaseEngine->listCollections();
+        $functionsCount = $app->functions()->count();
         $globalEnv = is_array($app->settings['env_variables'] ?? null)
             ? array_keys($app->settings['env_variables'])
             : [];
@@ -53,12 +54,13 @@ class GetAppInfoTool extends Tool
                 'collections' => count($collections),
                 'tenant_users' => TenantUser::query()->count(),
                 'files' => $app->files()->count(),
-                'functions' => $app->functions()->count(),
+                'functions' => $functionsCount,
                 'cors_origins' => $app->corsOrigins()->count(),
             ],
             'cors_origins' => $app->corsOrigins()->orderBy('origin')->pluck('origin')->values()->all(),
             'global_env_keys' => array_map('strval', $globalEnv),
             'storage_usage' => $this->storageManager->getStorageUsageSummary($app),
+            'functions_quota' => $app->functionsQuotaSummary($functionsCount),
             'mcp_permissions' => $app->mcpSettings(),
             'created_at' => $app->created_at?->toIso8601String(),
         ];

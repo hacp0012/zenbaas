@@ -10,11 +10,13 @@ import {
     Globe,
     KeyRound,
     RefreshCw,
+    Rocket,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
 import { FloatingSidePanel } from '@/components/floating-side-panel';
 import { PrismCodeBlock } from '@/components/prism-code-block';
+import { QuickStartGuidePanel } from '@/components/quick-start-guide-panel';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -38,6 +40,7 @@ export default function ClientAppIntegrations({
     const [copiedText, setCopiedText] = useState<string | null>(null);
     const [confirmRegenerateOpen, setConfirmRegenerateOpen] = useState(false);
     const [sdkPanelOpen, setSdkPanelOpen] = useState(false);
+    const [quickStartPanelOpen, setQuickStartPanelOpen] = useState(false);
 
     function copyText(value: string) {
         void navigator.clipboard.writeText(value);
@@ -100,6 +103,15 @@ const { fileUrl } = await zb.storage.upload('avatars/photo.png', file);`;
                         >
                             <Code2 className="mr-1.5 size-3.5" />
                             Quickstart SDK
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setQuickStartPanelOpen(true)}
+                        >
+                            <Rocket className="mr-1.5 size-3.5 text-emerald-600 dark:text-emerald-400" />
+                            Guide de démarrage
                         </Button>
                         <Button
                             type="button"
@@ -276,6 +288,12 @@ const { fileUrl } = await zb.storage.upload('avatars/photo.png', file);`;
                     title="sdk-quickstart.ts"
                 />
             </FloatingSidePanel>
+
+            {/* Panneau latéral flottant : Guide de démarrage rapide */}
+            <QuickStartGuidePanel
+                open={quickStartPanelOpen}
+                onOpenChange={setQuickStartPanelOpen}
+            />
 
             <ConfirmActionDialog
                 open={confirmRegenerateOpen}

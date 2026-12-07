@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
     BookOpen,
+    Check,
     ChevronRight,
     Database,
     Globe,
@@ -9,6 +10,7 @@ import {
     Inbox,
     Layers,
     MessageSquare,
+    Rocket,
     ScrollText,
     Settings,
     ShieldAlert,
@@ -21,12 +23,21 @@ import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
+import { QuickStartGuidePanel } from '@/components/quick-start-guide-panel';
 import { SidebarThemeSwitcher } from '@/components/sidebar-theme-switcher';
 import {
     Collapsible,
     CollapsibleContent,
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
     Sidebar,
     SidebarContent,
@@ -40,7 +51,9 @@ import {
     SidebarMenuSub,
     SidebarMenuSubButton,
     SidebarMenuSubItem,
+    useSidebar,
 } from '@/components/ui/sidebar';
+import { cn } from '@/lib/utils';
 import { dashboard, home } from '@/routes';
 import type { Auth, NavItem } from '@/types';
 
@@ -65,6 +78,8 @@ export function AppSidebar() {
     const isAdmin = Boolean(page.props.auth?.user?.is_admin);
     const unreadSupportCount = Number(page.props.support?.unread_count ?? 0);
     const currentUrl = page.url;
+    const { state, isMobile } = useSidebar();
+    const isCollapsed = state === 'collapsed' && !isMobile;
 
     const isSettingsActive = currentUrl.startsWith('/admin/settings');
     const isDiagnosticActive = currentUrl.startsWith('/admin/diagnostic');
@@ -73,6 +88,7 @@ export function AppSidebar() {
         settings: isSettingsActive,
         diagnostic: isDiagnosticActive,
     });
+    const [quickStartOpen, setQuickStartOpen] = useState(false);
 
     useEffect(() => {
         if (isSettingsActive) {
@@ -199,13 +215,94 @@ export function AppSidebar() {
             </SidebarHeader>
 
             <SidebarContent>
-                <NavMain items={mainNavItems} />
+                <NavMain items={mainNavItems}>
+                    {!isAdmin && (
+                        <SidebarMenuItem>
+                            <SidebarMenuButton
+                                type="button"
+                                className="cursor-pointer"
+                                tooltip={{ children: 'Guide de démarrage' }}
+                                onClick={() => setQuickStartOpen(true)}
+                            >
+                                <Rocket className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                <span>Guide de démarrage</span>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    )}
+                </NavMain>
 
                 {isAdmin && (
                     <SidebarGroup className="px-2 py-0">
                         <SidebarGroupLabel>Système</SidebarGroupLabel>
                         <SidebarMenu>
                             {adminGroups.map((group) => {
+                                if (isCollapsed) {
+                                    return (
+                                        <SidebarMenuItem key={group.key}>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <SidebarMenuButton
+                                                        isActive={
+                                                            group.isActive
+                                                        }
+                                                        className="cursor-pointer"
+                                                        tooltip={{
+                                                            children:
+                                                                group.title,
+                                                        }}
+                                                        aria-label={group.title}
+                                                    >
+                                                        <group.icon className="size-4" />
+                                                        <span>
+                                                            {group.title}
+                                                        </span>
+                                                    </SidebarMenuButton>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent
+                                                    side="right"
+                                                    align="start"
+                                                    sideOffset={8}
+                                                    className="min-w-52"
+                                                >
+                                                    <DropdownMenuLabel className="px-2 py-1 text-xs font-medium text-muted-foreground">
+                                                        {group.title}
+                                                    </DropdownMenuLabel>
+                                                    <DropdownMenuSeparator />
+                                                    {group.items.map((item) => (
+                                                        <DropdownMenuItem
+                                                            key={item.href}
+                                                            asChild
+                                                            className={cn(
+                                                                'cursor-pointer',
+                                                                item.isActive &&
+                                                                    'bg-accent font-medium text-accent-foreground',
+                                                            )}
+                                                        >
+                                                            <Link
+                                                                href={item.href}
+                                                                prefetch
+                                                                className="flex w-full items-center justify-between gap-2"
+                                                            >
+                                                                <span className="flex min-w-0 items-center gap-2">
+                                                                    <item.icon className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">
+                                                                        {
+                                                                            item.title
+                                                                        }
+                                                                    </span>
+                                                                </span>
+                                                                {item.isActive && (
+                                                                    <Check className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                                                )}
+                                                            </Link>
+                                                        </DropdownMenuItem>
+                                                    ))}
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                        </SidebarMenuItem>
+                                    );
+                                }
+
                                 const isOpen = Boolean(openGroups[group.key]);
 
                                 return (
@@ -278,6 +375,13 @@ export function AppSidebar() {
                 <SidebarThemeSwitcher />
                 <NavUser />
             </SidebarFooter>
+
+            {!isAdmin && (
+                <QuickStartGuidePanel
+                    open={quickStartOpen}
+                    onOpenChange={setQuickStartOpen}
+                />
+            )}
         </Sidebar>
     );
 }

@@ -51,6 +51,11 @@ class AppOverviewResource extends Resource
         $pushDevicesCount = (int) $tenantDb->table('push_devices')->count();
         $pushTopicsCount = (int) $tenantDb->table('push_topics')->distinct()->count('topic');
 
+        $functions = $app->functions()
+            ->orderBy('name')
+            ->get(['id', 'name', 'runtime', 'description', 'is_active', 'updated_at'])
+            ->toArray();
+
         $payload = [
             'app' => [
                 'id' => $app->id,
@@ -65,10 +70,8 @@ class AppOverviewResource extends Resource
                 'mcp_permissions' => $app->mcpSettings(),
             ],
             'collections' => $collections,
-            'functions' => $app->functions()
-                ->orderBy('name')
-                ->get(['id', 'name', 'runtime', 'description', 'is_active', 'updated_at'])
-                ->toArray(),
+            'functions' => $functions,
+            'functions_quota' => $app->functionsQuotaSummary(count($functions)),
             'storage_usage' => $this->storageManager->getStorageUsageSummary($app),
             'realtime' => [
                 'settings' => $app->realtimeSettings(),

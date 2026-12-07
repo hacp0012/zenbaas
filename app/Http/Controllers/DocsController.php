@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -11,6 +12,8 @@ use Symfony\Component\Finder\SplFileInfo;
 
 class DocsController extends Controller
 {
+    public const QUICK_START_DOC_PATH = 'docs/guide-de-demarrage-rapide.md';
+
     /**
      * Legacy document path aliases mapped to their canonical locations inside each SDK.
      *
@@ -59,17 +62,12 @@ class DocsController extends Controller
         $headings = [];
 
         if ($currentDocument !== null) {
-            $fullPath = base_path(str_replace('/', DIRECTORY_SEPARATOR, $currentDocument['path']));
+            $rendered = $this->renderMarkdownDocument($currentDocument['path'], $currentDocument['title']);
 
-            if (is_file($fullPath)) {
-                $rawMarkdown = (string) File::get($fullPath);
-                $processedMarkdown = $this->rewriteInternalMarkdownLinks($rawMarkdown, $currentDocument['path']);
-                $renderedHtml = Str::markdown($processedMarkdown, [
-                    'html_input' => 'strip',
-                    'allow_unsafe_links' => false,
-                ]);
-                $htmlContent = $this->injectHeadingIds($renderedHtml);
-                $headings = $this->extractHeadings($rawMarkdown);
+            if ($rendered !== null) {
+                $rawMarkdown = $rendered['rawMarkdown'];
+                $htmlContent = $rendered['htmlContent'];
+                $headings = $rendered['headings'];
             }
         }
 
@@ -80,6 +78,59 @@ class DocsController extends Controller
             'htmlContent' => $htmlContent,
             'headings' => $headings,
         ]);
+    }
+
+    /**
+     * Return the rendered Quick Start Guide directly from its Markdown single source of truth.
+     */
+    public function quickStart(): JsonResponse
+    {
+        $rendered = $this->renderMarkdownDocument(self::QUICK_START_DOC_PATH, 'Guide de démarrage rapide');
+
+        if ($rendered === null) {
+            return response()->json([
+                'error' => 'Guide de démarrage rapide introuvable.',
+            ], 404);
+        }
+
+        return response()->json($rendered);
+    }
+
+    /**
+     * Read and render a Markdown documentation file into HTML and heading metadata.
+     *
+     * @return array{
+     *     title: string,
+     *     path: string,
+     *     updated_at: string,
+     *     rawMarkdown: string,
+     *     htmlContent: string,
+     *     headings: array<int, array{level: int, text: string, id: string}>
+     * }|null
+     */
+    private function renderMarkdownDocument(string $relativePath, string $fallbackTitle): ?array
+    {
+        $fullPath = base_path(str_replace('/', DIRECTORY_SEPARATOR, $relativePath));
+
+        if (! is_file($fullPath)) {
+            return null;
+        }
+
+        $rawMarkdown = (string) File::get($fullPath);
+        $processedMarkdown = $this->rewriteInternalMarkdownLinks($rawMarkdown, $relativePath);
+        $renderedHtml = Str::markdown($processedMarkdown, [
+            'html_input' => 'strip',
+            'allow_unsafe_links' => false,
+        ]);
+
+        return [
+            'title' => $this->extractTitle($rawMarkdown, $fallbackTitle),
+            'path' => $relativePath,
+            'updated_at' => date('Y-m-d H:i', (int) filemtime($fullPath)),
+            'rawMarkdown' => $rawMarkdown,
+            'htmlContent' => $this->injectHeadingIds($renderedHtml),
+            'headings' => $this->extractHeadings($rawMarkdown),
+        ];
     }
 
     /**
@@ -124,6 +175,7 @@ class DocsController extends Controller
             $contents = (string) File::get($file->getRealPath());
             $title = $this->extractTitle($contents, $file->getFilenameWithoutExtension());
             $isRootReadme = strtolower($subPath) === 'readme.md';
+            $isQuickStartGuide = strtolower($subPath) === 'guide-de-demarrage-rapide.md';
 
             $items[] = [
                 'path' => $relativePath,
@@ -135,7 +187,7 @@ class DocsController extends Controller
                 'filename' => $file->getFilename(),
                 'updated_at' => date('Y-m-d H:i', $file->getMTime()),
                 'parent_path' => null,
-                'sort_order' => $isRootReadme ? 1 : 10,
+                'sort_order' => $isRootReadme ? 1 : ($isQuickStartGuide ? 2 : 10),
             ];
         }
 

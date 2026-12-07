@@ -30,6 +30,7 @@ class PlatformSetting extends Model
      *     default_user_expiration_days: int|null,
      *     default_user_max_storage_mb: int|null,
      *     default_user_max_apps: int,
+     *     default_user_max_functions_per_app: int|null,
      *     default_user_max_connections_per_app: int,
      *     default_rate_limit_enabled: bool,
      *     default_rate_limit_key_by: 'app'|'ip',
@@ -73,6 +74,7 @@ class PlatformSetting extends Model
             'default_user_expiration_days' => null,
             'default_user_max_storage_mb' => 100,
             'default_user_max_apps' => 1,
+            'default_user_max_functions_per_app' => 2,
             'default_user_max_connections_per_app' => max(1, min(10000, (int) config('zenbase.realtime.default_max_connections', 10))),
             'default_rate_limit_enabled' => true,
             'default_rate_limit_key_by' => 'app',
@@ -118,6 +120,7 @@ class PlatformSetting extends Model
      *     default_user_expiration_days: int|null,
      *     default_user_max_storage_mb: int|null,
      *     default_user_max_apps: int,
+     *     default_user_max_functions_per_app: int|null,
      *     default_user_max_connections_per_app: int,
      *     default_rate_limit_enabled: bool,
      *     default_rate_limit_key_by: 'app'|'ip',
@@ -161,8 +164,8 @@ class PlatformSetting extends Model
 
         try {
             $cached = Cache::get(self::CACHE_KEY);
-            if (is_array($cached) && array_key_exists('log_system_level', $cached)) {
-                /** @var array{default_user_expiration_days: int|null, default_user_max_storage_mb: int|null, default_user_max_apps: int, default_user_max_connections_per_app: int, default_rate_limit_enabled: bool, default_rate_limit_key_by: 'app'|'ip', default_api_rate_limit: int, default_auth_rate_limit: int, default_functions_rate_limit: int, default_storage_rate_limit: int, default_mcp_rate_limit: int, default_function_mail_per_minute: int, default_function_mail_per_invocation: int, default_function_mail_max_recipients: int, default_function_http_per_invocation: int, default_function_http_timeout_seconds: int, default_realtime_enabled: bool, default_realtime_max_connections: int, default_realtime_max_payload_kb: int, default_realtime_require_auth: bool, default_push_enabled: bool, default_push_max_devices: int, default_push_default_ttl_seconds: int, default_push_require_auth_to_register: bool, default_push_allow_secret_key_send: bool, default_push_vapid_subject: string, global_max_storage_mb: int|null, support_email: string|null, log_api_requests: bool, log_auth_events: bool, log_storage_events: bool, log_function_executions: bool, log_mcp_requests: bool, log_level_info: bool, log_level_warning: bool, log_level_error: bool, log_system_enabled: bool, log_system_level: 'debug'|'info'|'warning'|'error'} $cached */
+            if (is_array($cached) && array_key_exists('log_system_level', $cached) && array_key_exists('default_user_max_functions_per_app', $cached)) {
+                /** @var array{default_user_expiration_days: int|null, default_user_max_storage_mb: int|null, default_user_max_apps: int, default_user_max_functions_per_app: int|null, default_user_max_connections_per_app: int, default_rate_limit_enabled: bool, default_rate_limit_key_by: 'app'|'ip', default_api_rate_limit: int, default_auth_rate_limit: int, default_functions_rate_limit: int, default_storage_rate_limit: int, default_mcp_rate_limit: int, default_function_mail_per_minute: int, default_function_mail_per_invocation: int, default_function_mail_max_recipients: int, default_function_http_per_invocation: int, default_function_http_timeout_seconds: int, default_realtime_enabled: bool, default_realtime_max_connections: int, default_realtime_max_payload_kb: int, default_realtime_require_auth: bool, default_push_enabled: bool, default_push_max_devices: int, default_push_default_ttl_seconds: int, default_push_require_auth_to_register: bool, default_push_allow_secret_key_send: bool, default_push_vapid_subject: string, global_max_storage_mb: int|null, support_email: string|null, log_api_requests: bool, log_auth_events: bool, log_storage_events: bool, log_function_executions: bool, log_mcp_requests: bool, log_level_info: bool, log_level_warning: bool, log_level_error: bool, log_system_enabled: bool, log_system_level: 'debug'|'info'|'warning'|'error'} $cached */
                 return $cached;
             }
 
@@ -200,6 +203,9 @@ class PlatformSetting extends Model
                     ? ($stored['default_user_max_storage_mb'] !== null ? max(1, (int) $stored['default_user_max_storage_mb']) : null)
                     : $defaults['default_user_max_storage_mb'],
                 'default_user_max_apps' => max(1, min(1000, (int) ($stored['default_user_max_apps'] ?? $defaults['default_user_max_apps']))),
+                'default_user_max_functions_per_app' => array_key_exists('default_user_max_functions_per_app', $stored)
+                    ? ($stored['default_user_max_functions_per_app'] !== null ? max(1, min(1000, (int) $stored['default_user_max_functions_per_app'])) : null)
+                    : $defaults['default_user_max_functions_per_app'],
                 'default_user_max_connections_per_app' => max(1, min(10000, (int) ($stored['default_user_max_connections_per_app'] ?? $defaults['default_user_max_connections_per_app']))),
                 'default_rate_limit_enabled' => array_key_exists('default_rate_limit_enabled', $stored)
                     ? (bool) $stored['default_rate_limit_enabled']
@@ -339,6 +345,7 @@ class PlatformSetting extends Model
      *     default_user_expiration_days: int|null,
      *     default_user_max_storage_mb: int|null,
      *     default_user_max_apps: int,
+     *     default_user_max_functions_per_app: int|null,
      *     default_user_max_connections_per_app: int,
      *     default_rate_limit_enabled: bool,
      *     default_rate_limit_key_by: 'app'|'ip',

@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('list_functions')]
-#[Description('List all serverless Web Functions (JavaScript & PHP) belonging to the current application (with runtime, active status, env key names only, and latest execution log summary).')]
+#[Description('List all serverless Web Functions (JavaScript & PHP) belonging to the current application (with runtime, active status, env key names only, latest execution log summary, and per-app Web Functions quota).')]
 #[IsReadOnly]
 class ListFunctionsTool extends Tool
 {
@@ -52,9 +52,12 @@ class ListFunctionsTool extends Tool
             })
             ->all();
 
+        $total = count($functions);
+
         return Response::text(json_encode([
             'functions' => $functions,
-            'total' => count($functions),
+            'total' => $total,
+            'functions_quota' => $app->functionsQuotaSummary($total),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 

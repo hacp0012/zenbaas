@@ -22,7 +22,9 @@ type FloatingSidePanelProps = {
     showBackdrop?: boolean;
     closeOnBackdropClick?: boolean;
     className?: string;
+    headerClassName?: string;
     contentClassName?: string;
+    footerClassName?: string;
 };
 
 const STORAGE_PREFIX = 'zenbase:floating-side-panel-width:';
@@ -59,7 +61,9 @@ export function FloatingSidePanel({
     showBackdrop = true,
     closeOnBackdropClick = true,
     className,
+    headerClassName,
     contentClassName,
+    footerClassName,
 }: FloatingSidePanelProps) {
     const [width, setWidth] = useState<number>(() => {
         if (typeof window === 'undefined') {
@@ -278,7 +282,12 @@ export function FloatingSidePanel({
                 </div>
 
                 {/* Sticky Header */}
-                <div className="shrink-0 border-b bg-muted/20 px-5 pt-4 pb-3.5">
+                <div
+                    className={cn(
+                        'shrink-0 border-b bg-muted/20 px-5 pt-4 pb-3.5',
+                        headerClassName,
+                    )}
+                >
                     <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 items-start gap-2.5">
                             {icon && (
@@ -349,7 +358,12 @@ export function FloatingSidePanel({
 
                 {/* Optional Sticky Footer */}
                 {footer && (
-                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-muted/20 px-5 py-3">
+                    <div
+                        className={cn(
+                            'flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-muted/20 px-5 py-3',
+                            footerClassName,
+                        )}
+                    >
                         {footer}
                     </div>
                 )}

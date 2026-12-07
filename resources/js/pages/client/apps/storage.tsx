@@ -107,6 +107,18 @@ type StorageImageOptimization = {
     };
 };
 
+const TRANSFORMABLE_IMAGE_MIMES = new Set([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+]);
+
+const GRID_THUMBNAIL_WIDTH = 480;
+const GRID_THUMBNAIL_HEIGHT = 256;
+const GRID_THUMBNAIL_MAX_QUALITY = 75;
+
 function formatBytes(bytes: number): string {
     if (!bytes || bytes <= 0) {
         return '0 B';
@@ -430,6 +442,57 @@ export default function ClientAppStorage({
         setTimeout(() => {
             setCopiedValue((prev) => (prev === value ? null : prev));
         }, 2000);
+    }
+
+    function buildGridThumbnailUrl(file: ZenbaseFile): string {
+        if (!file.url) {
+            return '';
+        }
+
+        const canOptimize =
+            imageOptimization !== undefined
+                ? imageOptimization.capabilities.enabled &&
+                  imageOptimization.capabilities.available &&
+                  imageOptimization.settings.enabled
+                : true;
+
+        const mime = (file.mime_type || '').toLowerCase().trim();
+        if (!canOptimize || !TRANSFORMABLE_IMAGE_MIMES.has(mime)) {
+            return file.url;
+        }
+
+        const maxDimension =
+            imageOptimization?.settings.max_dimension ??
+            imageOptimization?.capabilities.max_dimension ??
+            2048;
+        const width = Math.max(
+            16,
+            Math.min(GRID_THUMBNAIL_WIDTH, maxDimension),
+        );
+        const height = Math.max(
+            16,
+            Math.min(GRID_THUMBNAIL_HEIGHT, maxDimension),
+        );
+        const configuredQuality =
+            imageOptimization?.settings.default_quality ??
+            imageOptimization?.capabilities.default_quality ??
+            GRID_THUMBNAIL_MAX_QUALITY;
+        const quality = Math.max(
+            10,
+            Math.min(configuredQuality, GRID_THUMBNAIL_MAX_QUALITY),
+        );
+
+        const params = new URLSearchParams({
+            w: String(width),
+            h: String(height),
+            fit: 'cover',
+            q: String(quality),
+            format: 'auto',
+        });
+
+        const separator = file.url.includes('?') ? '&' : '?';
+
+        return `${file.url}${separator}${params.toString()}`;
     }
 
     function buildOptimizedImageUrl(
@@ -1147,10 +1210,14 @@ export default function ClientAppStorage({
                                                 >
                                                     {cat === 'image' ? (
                                                         <img
-                                                            src={file.url}
+                                                            src={buildGridThumbnailUrl(
+                                                                file,
+                                                            )}
                                                             alt={
                                                                 file.original_name
                                                             }
+                                                            loading="lazy"
+                                                            decoding="async"
                                                             className="h-full w-full object-cover transition group-hover:scale-105"
                                                         />
                                                     ) : (

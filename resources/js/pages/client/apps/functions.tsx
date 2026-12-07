@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Activity,
+    AlertTriangle,
     Calendar,
     Check,
     Clock,
@@ -78,6 +79,7 @@ export default function ClientAppFunctions({
     apiBaseUrl,
     stubsContent,
     jsStubsContent = '',
+    maxFunctionsPerApp,
     globalEnv = {},
 }: {
     app: ZenbaseApp;
@@ -85,10 +87,18 @@ export default function ClientAppFunctions({
     stubsContent: string;
     jsStubsContent?: string;
     jsRunnerConfigured?: boolean;
+    maxFunctionsPerApp?: number | null;
     globalEnv?: Record<string, string>;
 }) {
     const { auth, appUrl } = usePage<{ auth: Auth; appUrl?: string }>().props;
     const functions = app.functions ?? [];
+    const resolvedMaxFunctions =
+        maxFunctionsPerApp !== undefined
+            ? maxFunctionsPerApp
+            : (auth?.user?.max_functions_per_app ?? null);
+    const hasReachedFunctionsQuota =
+        resolvedMaxFunctions !== null &&
+        functions.length >= resolvedMaxFunctions;
 
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<
@@ -247,7 +257,9 @@ const { data, error, meta } = await zb.functions.invoke('${sampleFnName}', {
                                 variant="secondary"
                                 className="font-mono text-[11px]"
                             >
-                                {functions.length} déployée(s)
+                                {resolvedMaxFunctions !== null
+                                    ? `${functions.length} / ${resolvedMaxFunctions} déployée(s)`
+                                    : `${functions.length} déployée(s) · Illimité`}
                             </Badge>
                         </div>
                         <p className="max-w-2xl text-xs text-muted-foreground">
@@ -310,16 +322,44 @@ const { data, error, meta } = await zb.functions.invoke('${sampleFnName}', {
                             <Code2 className="mr-1.5 size-3.5" />
                             Stubs IDE
                         </Button>
-                        <Button asChild size="sm">
-                            <Link
-                                href={`/dashboard/apps/${app.id}/functions/editor`}
+                        {hasReachedFunctionsQuota ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                disabled
+                                title={`Quota atteint (${functions.length}/${resolvedMaxFunctions} fonctions par application)`}
                             >
                                 <Plus className="mr-1.5 size-4" />
                                 Déployer une fonction
-                            </Link>
-                        </Button>
+                            </Button>
+                        ) : (
+                            <Button asChild size="sm">
+                                <Link
+                                    href={`/dashboard/apps/${app.id}/functions/editor`}
+                                >
+                                    <Plus className="mr-1.5 size-4" />
+                                    Déployer une fonction
+                                </Link>
+                            </Button>
+                        )}
                     </div>
                 </div>
+
+                {hasReachedFunctionsQuota && (
+                    <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <span>
+                            Quota atteint : cette application possède déjà{' '}
+                            <strong className="font-mono">
+                                {functions.length} / {resolvedMaxFunctions}
+                            </strong>{' '}
+                            Web Function(s) autorisée(s). Vos fonctions
+                            existantes restent modifiables et exécutables ;
+                            supprimez-en une ou contactez un administrateur pour
+                            en créer de nouvelles.
+                        </span>
+                    </div>
+                )}
 
                 {/* Compact KPI Strip */}
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

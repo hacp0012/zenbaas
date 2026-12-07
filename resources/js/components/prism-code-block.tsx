@@ -1,15 +1,6 @@
 import { Check, Copy } from 'lucide-react';
-import Prism from 'prismjs';
-import 'prismjs/components/prism-markup-templating';
-import 'prismjs/components/prism-php';
-import 'prismjs/components/prism-json';
-import 'prismjs/components/prism-typescript';
-import 'prismjs/components/prism-javascript';
-import 'prismjs/components/prism-bash';
-import 'prismjs/components/prism-dart';
-import 'prismjs/components/prism-markdown';
-import 'prismjs/components/prism-yaml';
 import { useMemo, useState } from 'react';
+import Prism from '@/lib/prism';
 
 export type PrismCodeBlockProps = {
     code: string;
@@ -21,7 +12,9 @@ export type PrismCodeBlockProps = {
         | 'dart'
         | 'bash'
         | 'markdown'
-        | 'yaml';
+        | 'yaml'
+        | 'dotenv'
+        | 'env';
     title?: string;
     showCopy?: boolean;
     maxHeight?: string;

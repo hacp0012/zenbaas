@@ -36,6 +36,7 @@ type PlatformConfigs = {
     default_user_expiration_days: number | null;
     default_user_max_storage_mb: number | null;
     default_user_max_apps: number;
+    default_user_max_functions_per_app: number | null;
     default_user_max_connections_per_app: number;
     default_rate_limit_enabled: boolean;
     default_rate_limit_key_by: 'app' | 'ip';
@@ -239,12 +240,17 @@ export default function AdminSettingsConfigs({
     const [unlimitedStorage, setUnlimitedStorage] = useState(
         configs.default_user_max_storage_mb === null,
     );
+    const [unlimitedFunctionsPerApp, setUnlimitedFunctionsPerApp] = useState(
+        configs.default_user_max_functions_per_app === null,
+    );
 
     const form = useForm({
         default_user_expiration_days:
             configs.default_user_expiration_days ?? 30,
         default_user_max_storage_mb: configs.default_user_max_storage_mb ?? 100,
         default_user_max_apps: configs.default_user_max_apps,
+        default_user_max_functions_per_app:
+            configs.default_user_max_functions_per_app ?? 2,
         default_user_max_connections_per_app:
             configs.default_user_max_connections_per_app,
         default_rate_limit_enabled: configs.default_rate_limit_enabled,
@@ -306,6 +312,15 @@ export default function AdminSettingsConfigs({
                 1,
                 Number(data.default_user_max_apps) || 1,
             ),
+            default_user_max_functions_per_app: unlimitedFunctionsPerApp
+                ? null
+                : Math.max(
+                      1,
+                      Math.min(
+                          1000,
+                          Number(data.default_user_max_functions_per_app) || 2,
+                      ),
+                  ),
             default_user_max_connections_per_app: Math.max(
                 1,
                 Math.min(
@@ -459,6 +474,43 @@ export default function AdminSettingsConfigs({
                                 error={form.errors.default_user_max_apps}
                                 onChange={(v) =>
                                     form.setData('default_user_max_apps', v)
+                                }
+                            />
+
+                            <ConfigSettingRow
+                                id="cfg-max-functions-per-app"
+                                icon={
+                                    <Cpu className="size-4 text-muted-foreground" />
+                                }
+                                label="Max Web Functions par application"
+                                tag="Serverless"
+                                description={
+                                    unlimitedFunctionsPerApp
+                                        ? 'Aucune limite de Web Functions par application pour les nouveaux comptes.'
+                                        : 'Nombre maximal de Web Functions (JS & PHP) autorisées par application par défaut (1 à 1 000).'
+                                }
+                                unit="fn/app"
+                                min={1}
+                                max={1000}
+                                value={
+                                    form.data.default_user_max_functions_per_app
+                                }
+                                error={
+                                    form.errors
+                                        .default_user_max_functions_per_app
+                                }
+                                unlimitedToggle={{
+                                    id: 'cfg-functions-unlimited',
+                                    checked: unlimitedFunctionsPerApp,
+                                    label: 'Illimité',
+                                    onCheckedChange:
+                                        setUnlimitedFunctionsPerApp,
+                                }}
+                                onChange={(v) =>
+                                    form.setData(
+                                        'default_user_max_functions_per_app',
+                                        v,
+                                    )
                                 }
                             />
 

@@ -5,6 +5,7 @@ import {
     Bell,
     BookOpen,
     Bot,
+    Check,
     ChevronRight,
     Cpu,
     Database,
@@ -39,6 +40,14 @@ import {
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
     Sidebar,
     SidebarContent,
     SidebarFooter,
@@ -52,7 +61,9 @@ import {
     SidebarMenuSub,
     SidebarMenuSubButton,
     SidebarMenuSubItem,
+    useSidebar,
 } from '@/components/ui/sidebar';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { NavItem, ZenbaseApp } from '@/types';
 
@@ -86,6 +97,8 @@ export function ClientAppSidebar() {
     const page = usePage<{ app?: ZenbaseApp }>();
     const app = page.props.app;
     const currentUrl = page.url;
+    const { state, isMobile } = useSidebar();
+    const isCollapsed = state === 'collapsed' && !isMobile;
 
     const baseAppUrl = app ? `/dashboard/apps/${app.id}` : '';
     const isDatabaseSectionActive =
@@ -405,6 +418,92 @@ export function ClientAppSidebar() {
                     <SidebarMenu>
                         {appSections.map((item) => {
                             if (item.type === 'collapsible') {
+                                if (isCollapsed) {
+                                    return (
+                                        <SidebarMenuItem key={item.key}>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <SidebarMenuButton
+                                                        isActive={item.isActive}
+                                                        className="cursor-pointer"
+                                                        tooltip={{
+                                                            children:
+                                                                item.title,
+                                                        }}
+                                                        aria-label={item.title}
+                                                    >
+                                                        <item.icon className="size-4" />
+                                                        <span>
+                                                            {item.title}
+                                                        </span>
+                                                    </SidebarMenuButton>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent
+                                                    side="right"
+                                                    align="start"
+                                                    sideOffset={8}
+                                                    className="min-w-52"
+                                                >
+                                                    <DropdownMenuLabel className="px-2 py-1 text-xs font-medium text-muted-foreground">
+                                                        {item.title}
+                                                    </DropdownMenuLabel>
+                                                    <DropdownMenuSeparator />
+                                                    {item.subItems.map(
+                                                        (subItem) => (
+                                                            <DropdownMenuItem
+                                                                key={
+                                                                    subItem.href
+                                                                }
+                                                                asChild
+                                                                className={cn(
+                                                                    'cursor-pointer',
+                                                                    subItem.isActive &&
+                                                                        'bg-accent font-medium text-accent-foreground',
+                                                                )}
+                                                            >
+                                                                <Link
+                                                                    href={
+                                                                        subItem.href
+                                                                    }
+                                                                    prefetch
+                                                                    className="flex w-full items-center justify-between gap-2"
+                                                                >
+                                                                    <span className="flex min-w-0 items-center gap-2">
+                                                                        <subItem.icon className="size-3.5 shrink-0" />
+                                                                        <span className="truncate">
+                                                                            {
+                                                                                subItem.title
+                                                                            }
+                                                                        </span>
+                                                                    </span>
+                                                                    <span className="flex shrink-0 items-center gap-1.5">
+                                                                        {subItem.badge !==
+                                                                            undefined &&
+                                                                            subItem.badge !==
+                                                                                null && (
+                                                                                <Badge
+                                                                                    variant="secondary"
+                                                                                    className="h-4 px-1.5 font-mono text-[10px]"
+                                                                                >
+                                                                                    {
+                                                                                        subItem.badge
+                                                                                    }
+                                                                                </Badge>
+                                                                            )}
+                                                                        {subItem.isActive && (
+                                                                            <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                                                                        )}
+                                                                    </span>
+                                                                </Link>
+                                                            </DropdownMenuItem>
+                                                        ),
+                                                    )}
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                        </SidebarMenuItem>
+                                    );
+                                }
+
                                 const isOpen = Boolean(openMenus[item.key]);
 
                                 return (

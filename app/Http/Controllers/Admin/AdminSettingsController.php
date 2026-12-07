@@ -37,6 +37,7 @@ class AdminSettingsController extends Controller
             'default_user_expiration_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'default_user_max_storage_mb' => ['nullable', 'integer', 'min:1', 'max:1048576'],
             'default_user_max_apps' => ['required', 'integer', 'min:1', 'max:1000'],
+            'default_user_max_functions_per_app' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000'],
             'default_user_max_connections_per_app' => ['sometimes', 'integer', 'min:1', 'max:10000'],
             'default_rate_limit_enabled' => ['required', 'boolean'],
             'default_rate_limit_key_by' => ['required', 'string', 'in:app,ip'],
@@ -95,6 +96,9 @@ class AdminSettingsController extends Controller
                 ? (int) $validated['default_user_max_storage_mb']
                 : null,
             'default_user_max_apps' => (int) $validated['default_user_max_apps'],
+            'default_user_max_functions_per_app' => array_key_exists('default_user_max_functions_per_app', $validated)
+                ? ($validated['default_user_max_functions_per_app'] !== null ? (int) $validated['default_user_max_functions_per_app'] : null)
+                : $current['default_user_max_functions_per_app'],
             'default_user_max_connections_per_app' => (int) ($validated['default_user_max_connections_per_app'] ?? $current['default_user_max_connections_per_app']),
             'default_rate_limit_enabled' => (bool) $validated['default_rate_limit_enabled'],
             'default_rate_limit_key_by' => $validated['default_rate_limit_key_by'] === 'ip' ? 'ip' : 'app',

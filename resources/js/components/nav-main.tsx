@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import {
     SidebarGroup,
@@ -11,7 +12,13 @@ import {
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import type { NavItem } from '@/types';
 
-export function NavMain({ items }: { items: NavItem[] }) {
+export function NavMain({
+    items,
+    children,
+}: {
+    items: NavItem[];
+    children?: ReactNode;
+}) {
     const { isCurrentUrl } = useCurrentUrl();
 
     return (
@@ -42,6 +49,7 @@ export function NavMain({ items }: { items: NavItem[] }) {
                         )}
                     </SidebarMenuItem>
                 ))}
+                {children}
             </SidebarMenu>
         </SidebarGroup>
     );

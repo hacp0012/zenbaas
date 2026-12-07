@@ -458,10 +458,10 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                 )}
 
                 {/* KPIs */}
-                <div className="grid gap-4 md:grid-cols-4">
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardDescription>
+                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+                    <Card className="gap-1 py-3">
+                        <CardHeader className="gap-1 px-4">
+                            <CardDescription className="text-xs">
                                 Appareils enregistrés
                             </CardDescription>
                             <CardTitle className="flex items-center gap-2 text-lg">
@@ -470,27 +470,29 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                                 {pushSettings.max_devices}
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="text-xs text-muted-foreground">
+                        <CardContent className="px-4 text-xs text-muted-foreground">
                             Tokens souverains <code>zb_push_...</code>
                         </CardContent>
                     </Card>
 
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardDescription>Topics actifs</CardDescription>
+                    <Card className="gap-1 py-3">
+                        <CardHeader className="gap-1 px-4">
+                            <CardDescription className="text-xs">
+                                Topics actifs
+                            </CardDescription>
                             <CardTitle className="flex items-center gap-2 text-lg">
                                 <Tag className="size-4 text-primary" />
                                 {pushOverview.stats.topics_count}
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="text-xs text-muted-foreground">
+                        <CardContent className="px-4 text-xs text-muted-foreground">
                             Canaux de diffusion thématiques
                         </CardContent>
                     </Card>
 
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardDescription>
+                    <Card className="gap-1 py-3">
+                        <CardHeader className="gap-1 px-4">
+                            <CardDescription className="text-xs">
                                 Livrés / En attente
                             </CardDescription>
                             <CardTitle className="text-lg">
@@ -498,14 +500,14 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                                 {pushOverview.stats.queued_count}
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="text-xs text-muted-foreground">
+                        <CardContent className="px-4 text-xs text-muted-foreground">
                             Échecs : {pushOverview.stats.failed_count}
                         </CardContent>
                     </Card>
 
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardDescription>
+                    <Card className="gap-1 py-3">
+                        <CardHeader className="gap-1 px-4">
+                            <CardDescription className="text-xs">
                                 Moteur Push Node.js
                             </CardDescription>
                             <CardTitle className="flex items-center gap-2 text-lg">
@@ -522,7 +524,7 @@ curl -X POST "${unifiedPushBaseUrl}/zb_push_VOTRE_DEVICE_TOKEN" \\
                                 )}
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="text-xs text-muted-foreground">
+                        <CardContent className="px-4 text-xs text-muted-foreground">
                             WebSocket, SSE &amp; Web Push VAPID
                         </CardContent>
                     </Card>

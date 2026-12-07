@@ -27,6 +27,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property int|null $max_storage_mb
  * @property int|null $max_connections_per_app
  * @property int|null $max_push_devices_per_app
+ * @property int|null $max_functions_per_app
  * @property Carbon|null $expires_at
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -35,7 +36,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'password', 'is_admin', 'is_suspended', 'max_apps', 'max_storage_mb', 'max_connections_per_app', 'max_push_devices_per_app', 'expires_at'])]
+#[Fillable(['name', 'email', 'password', 'is_admin', 'is_suspended', 'max_apps', 'max_storage_mb', 'max_connections_per_app', 'max_push_devices_per_app', 'max_functions_per_app', 'expires_at'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
@@ -129,6 +130,22 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * Return the user's maximum allowed Web Functions per application, or null when unlimited.
+     */
+    public function maxFunctionsPerApp(): ?int
+    {
+        if ($this->is_admin) {
+            return null;
+        }
+
+        if ($this->max_functions_per_app === null) {
+            return null;
+        }
+
+        return max(1, min(1000, (int) $this->max_functions_per_app));
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -144,6 +161,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'max_storage_mb' => 'integer',
             'max_connections_per_app' => 'integer',
             'max_push_devices_per_app' => 'integer',
+            'max_functions_per_app' => 'integer',
             'expires_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
         ];

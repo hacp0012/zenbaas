@@ -182,6 +182,7 @@ type FunctionEditorProps = {
     stubsContent?: string;
     jsStubsContent?: string;
     jsRunnerConfigured?: boolean;
+    maxFunctionsPerApp?: number | null;
     globalEnv?: Record<string, string>;
 };
 
@@ -199,6 +200,7 @@ function FunctionEditorWorkspace({
     apiBaseUrl,
     activeFunction,
     jsRunnerConfigured = true,
+    maxFunctionsPerApp,
     globalEnv = {},
 }: FunctionEditorProps) {
     const { auth, flash, errors } = usePage<{
@@ -219,6 +221,16 @@ function FunctionEditorWorkspace({
     }>().props;
 
     const isEditingExisting = Boolean(activeFunction);
+    const resolvedMaxFunctions =
+        maxFunctionsPerApp !== undefined
+            ? maxFunctionsPerApp
+            : (auth?.user?.max_functions_per_app ?? null);
+    const currentFunctionsCount =
+        app.functions?.length ?? app.functions_count ?? 0;
+    const isCreationQuotaReached =
+        !isEditingExisting &&
+        resolvedMaxFunctions !== null &&
+        currentFunctionsCount >= resolvedMaxFunctions;
     const initialRuntime: ZenbaseFunctionRuntime =
         activeFunction?.runtime ?? 'js';
 
@@ -553,6 +565,18 @@ function FunctionEditorWorkspace({
                     </div>
 
                     {/* Endpoint bar */}
+                    {isCreationQuotaReached && (
+                        <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                            <span>
+                                Quota atteint ({currentFunctionsCount} /{' '}
+                                {resolvedMaxFunctions} Web Functions pour cette
+                                application). La création d&apos;une nouvelle
+                                fonction est bloquée, mais vos fonctions
+                                existantes restent éditables.
+                            </span>
+                        </div>
+                    )}
                     {(isEditingExisting || runtimeSelected) && (
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-1.5 text-xs">
                             <div className="flex min-w-0 items-center gap-2">

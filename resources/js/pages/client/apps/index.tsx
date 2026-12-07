@@ -2,11 +2,9 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     Activity,
     ArrowRight,
-    Copy,
     Cpu,
     Database,
     FolderOpen,
-    KeyRound,
     Plus,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -52,7 +50,6 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
     const maxApps = Number(auth?.user?.max_apps ?? 1);
     const hasReachedQuota = apps.length >= maxApps;
 
-    const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [createModalOpen, setCreateModalOpen] = useState(false);
 
     const form = useForm({
@@ -68,12 +65,6 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
                 setCreateModalOpen(false);
             },
         });
-    }
-
-    function copyToClipboard(text: string) {
-        void navigator.clipboard.writeText(text);
-        setCopiedKey(text);
-        setTimeout(() => setCopiedKey(null), 2000);
     }
 
     return (
@@ -201,35 +192,9 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
                                 </CardHeader>
 
                                 <CardContent className="space-y-4">
-                                    <div className="rounded-xl bg-muted/50 p-3">
-                                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                            <span className="flex items-center gap-1 font-medium">
-                                                <KeyRound className="size-3.5 text-emerald-600" />
-                                                Clé Publique (Anon/SDK)
-                                            </span>
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    copyToClipboard(
-                                                        app.public_key,
-                                                    )
-                                                }
-                                                className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:underline"
-                                            >
-                                                <Copy className="size-3" />
-                                                {copiedKey === app.public_key
-                                                    ? 'Copié !'
-                                                    : 'Copier'}
-                                            </button>
-                                        </div>
-                                        <div className="mt-1 truncate font-mono text-xs">
-                                            {app.public_key}
-                                        </div>
-                                    </div>
-
                                     <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                                         <div className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-2.5 py-1.5">
-                                            <Database className="size-3.5 text-emerald-500" />
+                                            <Database className="size-3.5 shrink-0" />
                                             <span>
                                                 BDD :{' '}
                                                 {formatBytes(
@@ -238,20 +203,20 @@ export default function ClientAppsIndex({ apps }: { apps: ZenbaseApp[] }) {
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-2.5 py-1.5">
-                                            <Activity className="size-3.5 text-blue-500" />
+                                            <Activity className="size-3.5 shrink-0" />
                                             <span>
                                                 {app.api_calls_count} appels API
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-2.5 py-1.5">
-                                            <FolderOpen className="size-3.5 text-amber-500" />
+                                            <FolderOpen className="size-3.5 shrink-0" />
                                             <span>
                                                 {app.files_count ?? 0}{' '}
                                                 fichier(s)
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-2.5 py-1.5">
-                                            <Cpu className="size-3.5 text-purple-500" />
+                                            <Cpu className="size-3.5 shrink-0" />
                                             <span>
                                                 {app.functions_count ?? 0}{' '}
                                                 fonction(s)

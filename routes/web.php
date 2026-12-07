@@ -28,6 +28,7 @@ use Inertia\Inertia;
 
 Route::inertia('/', 'welcome')->name('home');
 Route::get('/docs', [DocsController::class, 'show'])->name('docs');
+Route::get('/docs/quick-start', [DocsController::class, 'quickStart'])->name('docs.quick_start');
 Route::get('/storage/files/{file}/{filename?}', [AppStorageController::class, 'serve'])->name('storage.files.serve');
 Route::get('/storage/tenants/{path}', [AppStorageController::class, 'serveByTenantPath'])->where('path', '.*')->name('storage.tenants.serve');
 

@@ -80,6 +80,16 @@ class UpsertFunctionTool extends Tool
             $function = $existing->fresh() ?? $existing;
             $status = 'updated';
         } else {
+            $maxFunctions = $app->user?->maxFunctionsPerApp();
+            if ($maxFunctions !== null) {
+                $currentCount = $app->functions()->count();
+                if ($currentCount >= $maxFunctions) {
+                    return Response::error(
+                        "Limite de Web Functions atteinte pour cette application ({$currentCount} / {$maxFunctions}). Mettez à jour une fonction existante ou demandez une augmentation de quota.",
+                    );
+                }
+            }
+
             /** @var AppFunction $function */
             $function = $app->functions()->create([
                 'name' => $name,
@@ -105,6 +115,7 @@ class UpsertFunctionTool extends Tool
                 'is_active' => $function->is_active,
                 'updated_at' => $function->updated_at?->toIso8601String(),
             ],
+            'functions_quota' => $app->functionsQuotaSummary(),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 

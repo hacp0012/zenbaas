@@ -8,6 +8,7 @@ import {
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
+    Cpu,
     HardDrive,
     Infinity as InfinityIcon,
     Layers,
@@ -70,6 +71,7 @@ type AdminUserRow = {
     max_storage_mb: number | null;
     max_connections_per_app: number;
     max_push_devices_per_app: number;
+    max_functions_per_app: number | null;
     used_storage_bytes: number;
     expires_at: string | null;
     apps_count: number;
@@ -100,6 +102,7 @@ type DefaultUserQuotas = {
     max_storage_mb: number | null;
     max_connections_per_app: number;
     max_push_devices_per_app: number;
+    max_functions_per_app: number | null;
 };
 
 type UsersFilters = {
@@ -121,9 +124,11 @@ const STORAGE_PRESETS_MB = [
 
 const WS_CONNECTIONS_PRESETS = [10, 25, 50, 100, 250, 500];
 const PUSH_DEVICES_PRESETS = [10, 25, 50, 100, 500, 1000];
+const FUNCTIONS_PER_APP_PRESETS = [2, 5, 10, 25, 50];
 
 const DEFAULT_WS_CONNECTIONS = 10;
 const DEFAULT_PUSH_DEVICES = 10;
+const DEFAULT_FUNCTIONS_PER_APP = 2;
 
 function formatBytes(bytes: number): string {
     if (!bytes || bytes <= 0) {
@@ -181,6 +186,14 @@ export default function AdminUsersIndex({
     const initialMaxApps = defaultQuotas?.max_apps ?? 1;
     const initialStorageMb = defaultQuotas?.max_storage_mb ?? 100;
     const initialStorageUnlimited = defaultQuotas?.max_storage_mb === null;
+    const initialMaxFunctionsPerApp =
+        defaultQuotas?.max_functions_per_app ?? DEFAULT_FUNCTIONS_PER_APP;
+    const initialFunctionsUnlimited =
+        defaultQuotas?.max_functions_per_app === null;
+    const initialWsConnections =
+        defaultQuotas?.max_connections_per_app ?? DEFAULT_WS_CONNECTIONS;
+    const initialPushDevices =
+        defaultQuotas?.max_push_devices_per_app ?? DEFAULT_PUSH_DEVICES;
 
     const [searchInput, setSearchInput] = useState(filters.search ?? '');
     const [roleFilter, setRoleFilter] = useState<UsersFilters['role']>(
@@ -280,6 +293,10 @@ export default function AdminUsersIndex({
     });
 
     const [quotaMaxApps, setQuotaMaxApps] = useState<number>(1);
+    const [quotaUnlimitedFunctions, setQuotaUnlimitedFunctions] =
+        useState<boolean>(false);
+    const [quotaMaxFunctionsPerApp, setQuotaMaxFunctionsPerApp] =
+        useState<number>(DEFAULT_FUNCTIONS_PER_APP);
     const [quotaMaxConnectionsPerApp, setQuotaMaxConnectionsPerApp] =
         useState<number>(DEFAULT_WS_CONNECTIONS);
     const [quotaMaxPushDevicesPerApp, setQuotaMaxPushDevicesPerApp] =
@@ -294,6 +311,8 @@ export default function AdminUsersIndex({
     const [createInfinite, setCreateInfinite] = useState<boolean>(true);
     const [createUnlimitedStorage, setCreateUnlimitedStorage] =
         useState<boolean>(initialStorageUnlimited);
+    const [createUnlimitedFunctions, setCreateUnlimitedFunctions] =
+        useState<boolean>(initialFunctionsUnlimited);
 
     const form = useForm({
         name: '',
@@ -302,8 +321,9 @@ export default function AdminUsersIndex({
         is_admin: false,
         max_apps: initialMaxApps,
         max_storage_mb: initialStorageMb as number | null,
-        max_connections_per_app: DEFAULT_WS_CONNECTIONS,
-        max_push_devices_per_app: DEFAULT_PUSH_DEVICES,
+        max_functions_per_app: initialMaxFunctionsPerApp as number | null,
+        max_connections_per_app: initialWsConnections,
+        max_push_devices_per_app: initialPushDevices,
         expires_at: '' as string,
     });
 
@@ -320,20 +340,29 @@ export default function AdminUsersIndex({
             max_storage_mb: createUnlimitedStorage
                 ? null
                 : Math.max(1, Number(data.max_storage_mb) || 100),
+            max_functions_per_app: createUnlimitedFunctions
+                ? null
+                : Math.max(
+                      1,
+                      Math.min(
+                          1000,
+                          Number(data.max_functions_per_app) ||
+                              DEFAULT_FUNCTIONS_PER_APP,
+                      ),
+                  ),
             max_connections_per_app: Math.max(
                 1,
                 Math.min(
                     10000,
                     Number(data.max_connections_per_app) ||
-                        DEFAULT_WS_CONNECTIONS,
+                        initialWsConnections,
                 ),
             ),
             max_push_devices_per_app: Math.max(
                 1,
                 Math.min(
                     100000,
-                    Number(data.max_push_devices_per_app) ||
-                        DEFAULT_PUSH_DEVICES,
+                    Number(data.max_push_devices_per_app) || initialPushDevices,
                 ),
             ),
             expires_at:
@@ -345,6 +374,7 @@ export default function AdminUsersIndex({
                 form.reset();
                 setCreateInfinite(true);
                 setCreateUnlimitedStorage(initialStorageUnlimited);
+                setCreateUnlimitedFunctions(initialFunctionsUnlimited);
                 setCreatePanelOpen(false);
             },
         });
@@ -375,11 +405,21 @@ export default function AdminUsersIndex({
     function openQuotaPanel(user: AdminUserRow) {
         setUserToEditQuota(user);
         setQuotaMaxApps(user.max_apps ?? 1);
+        if (
+            user.max_functions_per_app === null ||
+            user.max_functions_per_app === undefined
+        ) {
+            setQuotaUnlimitedFunctions(true);
+            setQuotaMaxFunctionsPerApp(initialMaxFunctionsPerApp);
+        } else {
+            setQuotaUnlimitedFunctions(false);
+            setQuotaMaxFunctionsPerApp(user.max_functions_per_app);
+        }
         setQuotaMaxConnectionsPerApp(
-            user.max_connections_per_app ?? DEFAULT_WS_CONNECTIONS,
+            user.max_connections_per_app ?? initialWsConnections,
         );
         setQuotaMaxPushDevicesPerApp(
-            user.max_push_devices_per_app ?? DEFAULT_PUSH_DEVICES,
+            user.max_push_devices_per_app ?? initialPushDevices,
         );
         if (user.max_storage_mb === null || user.max_storage_mb === undefined) {
             setQuotaUnlimitedStorage(true);
@@ -407,20 +447,29 @@ export default function AdminUsersIndex({
             `/admin/users/${userToEditQuota.id}/quota`,
             {
                 max_apps: Math.max(1, Number(quotaMaxApps) || 1),
+                max_functions_per_app: quotaUnlimitedFunctions
+                    ? null
+                    : Math.max(
+                          1,
+                          Math.min(
+                              1000,
+                              Number(quotaMaxFunctionsPerApp) ||
+                                  DEFAULT_FUNCTIONS_PER_APP,
+                          ),
+                      ),
                 max_connections_per_app: Math.max(
                     1,
                     Math.min(
                         10000,
                         Number(quotaMaxConnectionsPerApp) ||
-                            DEFAULT_WS_CONNECTIONS,
+                            initialWsConnections,
                     ),
                 ),
                 max_push_devices_per_app: Math.max(
                     1,
                     Math.min(
                         100000,
-                        Number(quotaMaxPushDevicesPerApp) ||
-                            DEFAULT_PUSH_DEVICES,
+                        Number(quotaMaxPushDevicesPerApp) || initialPushDevices,
                     ),
                 ),
                 max_storage_mb: quotaUnlimitedStorage
@@ -902,6 +951,15 @@ export default function AdminUsersIndex({
                                                                             Push/app
                                                                         </span>
                                                                     </div>
+                                                                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                                                                        <Cpu className="size-3.5 text-emerald-500" />
+                                                                        <span>
+                                                                            {user.max_functions_per_app ===
+                                                                            null
+                                                                                ? 'Illimité fn/app'
+                                                                                : `${user.max_functions_per_app.toLocaleString('fr-FR')} fn/app`}
+                                                                        </span>
+                                                                    </div>
                                                                 </div>
                                                             )}
                                                         </td>
@@ -1217,32 +1275,45 @@ export default function AdminUsersIndex({
                                 />
                             </div>
 
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                <div className="space-y-1.5">
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between">
                                     <Label
-                                        htmlFor="create-max-connections"
-                                        className="flex items-center justify-between text-xs font-semibold"
+                                        htmlFor="create-max-functions"
+                                        className="text-xs font-semibold"
                                     >
-                                        <span>Connexions WS/SSE</span>
-                                        <span className="font-mono text-[10px] font-normal text-muted-foreground">
-                                            Défaut : {DEFAULT_WS_CONNECTIONS}
-                                        </span>
+                                        Web Functions max / app
                                     </Label>
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+                                        <input
+                                            type="checkbox"
+                                            checked={createUnlimitedFunctions}
+                                            onChange={(e) =>
+                                                setCreateUnlimitedFunctions(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="size-3.5 rounded"
+                                        />
+                                        <span>Illimité</span>
+                                    </label>
+                                </div>
+                                {!createUnlimitedFunctions && (
                                     <Input
-                                        id="create-max-connections"
+                                        id="create-max-functions"
                                         type="number"
                                         min={1}
-                                        max={10000}
+                                        max={1000}
                                         value={
-                                            form.data.max_connections_per_app
+                                            form.data.max_functions_per_app ??
+                                            DEFAULT_FUNCTIONS_PER_APP
                                         }
                                         onChange={(e) =>
                                             form.setData(
-                                                'max_connections_per_app',
+                                                'max_functions_per_app',
                                                 Math.max(
                                                     1,
                                                     Math.min(
-                                                        10000,
+                                                        1000,
                                                         Number(
                                                             e.target.value,
                                                         ) || 1,
@@ -1252,43 +1323,71 @@ export default function AdminUsersIndex({
                                         }
                                         className="h-8 font-mono text-xs"
                                     />
-                                </div>
+                                )}
+                            </div>
 
-                                <div className="space-y-1.5">
-                                    <Label
-                                        htmlFor="create-max-push-devices"
-                                        className="flex items-center justify-between text-xs font-semibold"
-                                    >
-                                        <span>Appareils Push / app</span>
-                                        <span className="font-mono text-[10px] font-normal text-muted-foreground">
-                                            Défaut : {DEFAULT_PUSH_DEVICES}
-                                        </span>
-                                    </Label>
-                                    <Input
-                                        id="create-max-push-devices"
-                                        type="number"
-                                        min={1}
-                                        max={100000}
-                                        value={
-                                            form.data.max_push_devices_per_app
-                                        }
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'max_push_devices_per_app',
-                                                Math.max(
-                                                    1,
-                                                    Math.min(
-                                                        100000,
-                                                        Number(
-                                                            e.target.value,
-                                                        ) || 1,
-                                                    ),
+                            <div className="space-y-1.5">
+                                <Label
+                                    htmlFor="create-max-connections"
+                                    className="flex items-center justify-between text-xs font-semibold"
+                                >
+                                    <span>Connexions WS/SSE / app</span>
+                                    <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                        Défaut : {initialWsConnections}
+                                    </span>
+                                </Label>
+                                <Input
+                                    id="create-max-connections"
+                                    type="number"
+                                    min={1}
+                                    max={10000}
+                                    value={form.data.max_connections_per_app}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'max_connections_per_app',
+                                            Math.max(
+                                                1,
+                                                Math.min(
+                                                    10000,
+                                                    Number(e.target.value) || 1,
                                                 ),
-                                            )
-                                        }
-                                        className="h-8 font-mono text-xs"
-                                    />
-                                </div>
+                                            ),
+                                        )
+                                    }
+                                    className="h-8 font-mono text-xs"
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label
+                                    htmlFor="create-max-push-devices"
+                                    className="flex items-center justify-between text-xs font-semibold"
+                                >
+                                    <span>Appareils Push / app</span>
+                                    <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                        Défaut : {initialPushDevices}
+                                    </span>
+                                </Label>
+                                <Input
+                                    id="create-max-push-devices"
+                                    type="number"
+                                    min={1}
+                                    max={100000}
+                                    value={form.data.max_push_devices_per_app}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'max_push_devices_per_app',
+                                            Math.max(
+                                                1,
+                                                Math.min(
+                                                    100000,
+                                                    Number(e.target.value) || 1,
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                    className="h-8 font-mono text-xs"
+                                />
                             </div>
 
                             <div className="space-y-1.5">
@@ -1416,18 +1515,21 @@ export default function AdminUsersIndex({
                 title={`Quotas, Connexions & Expiration — ${userToEditQuota?.name ?? ''}`}
                 description={
                     <>
-                        Définissez les limites de ressources pour{' '}
+                        Limites pour{' '}
                         <span className="font-mono">
                             {userToEditQuota?.email}
-                        </span>{' '}
-                        (applications, connexions WS/SSE, appareils Push,
-                        stockage et expiration).
+                        </span>
+                        .
                     </>
                 }
+                headerClassName="px-4 py-3"
+                contentClassName="px-4 py-3"
+                footerClassName="px-4 py-2.5"
                 footer={
                     <>
                         <Button
                             type="button"
+                            size="sm"
                             variant="outline"
                             onClick={() => setUserToEditQuota(null)}
                         >
@@ -1435,6 +1537,7 @@ export default function AdminUsersIndex({
                         </Button>
                         <Button
                             type="submit"
+                            size="sm"
                             form="admin-edit-quota-form"
                             disabled={savingQuota}
                         >
@@ -1446,15 +1549,20 @@ export default function AdminUsersIndex({
                 <form
                     id="admin-edit-quota-form"
                     onSubmit={handleSaveQuota}
-                    className="space-y-4"
+                    className="divide-y divide-border/60"
                 >
-                    <div className="space-y-1.5 rounded-xl bg-muted/40 p-4">
-                        <Label
-                            htmlFor="edit-max-apps"
-                            className="text-xs font-semibold"
-                        >
-                            Nombre maximal d&apos;applications
-                        </Label>
+                    <div className="space-y-1.5 pb-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <Label
+                                htmlFor="edit-max-apps"
+                                className="text-xs font-semibold"
+                            >
+                                Nombre maximal d&apos;applications
+                            </Label>
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                                {userToEditQuota?.apps_count ?? 0} créée(s)
+                            </span>
+                        </div>
                         <Input
                             id="edit-max-apps"
                             type="number"
@@ -1466,134 +1574,214 @@ export default function AdminUsersIndex({
                                     Math.max(1, Number(e.target.value) || 1),
                                 )
                             }
-                            className="font-mono text-xs"
+                            className="h-8 font-mono text-xs"
                             required
                         />
-                        <p className="text-[11px] text-muted-foreground">
-                            Actuellement : {userToEditQuota?.apps_count ?? 0}{' '}
-                            application(s) créée(s).
+                    </div>
+
+                    {/* Plafond Web Functions par application */}
+                    <div className="space-y-1.5 py-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <Label
+                                htmlFor="edit-max-functions"
+                                className="flex items-center gap-1.5 text-xs font-semibold"
+                            >
+                                <Cpu className="size-3.5 text-emerald-500" />
+                                <span>Web Functions max par application</span>
+                            </Label>
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                <input
+                                    type="checkbox"
+                                    checked={quotaUnlimitedFunctions}
+                                    onChange={(e) =>
+                                        setQuotaUnlimitedFunctions(
+                                            e.target.checked,
+                                        )
+                                    }
+                                    className="size-3.5 rounded"
+                                />
+                                <span>Illimité</span>
+                            </label>
+                        </div>
+
+                        {quotaUnlimitedFunctions ? (
+                            <p className="text-[11px] text-muted-foreground">
+                                Aucune limite sur le nombre de Web Functions par
+                                application pour ce client.
+                            </p>
+                        ) : (
+                            <div className="space-y-1.5">
+                                <Input
+                                    id="edit-max-functions"
+                                    type="number"
+                                    min={1}
+                                    max={1000}
+                                    value={quotaMaxFunctionsPerApp}
+                                    onChange={(e) =>
+                                        setQuotaMaxFunctionsPerApp(
+                                            Math.max(
+                                                1,
+                                                Math.min(
+                                                    1000,
+                                                    Number(e.target.value) || 1,
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                    className="h-8 font-mono text-xs"
+                                    required={!quotaUnlimitedFunctions}
+                                />
+                                <div className="flex flex-wrap gap-1">
+                                    {FUNCTIONS_PER_APP_PRESETS.map((preset) => (
+                                        <button
+                                            key={preset}
+                                            type="button"
+                                            onClick={() =>
+                                                setQuotaMaxFunctionsPerApp(
+                                                    preset,
+                                                )
+                                            }
+                                            className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                                                quotaMaxFunctionsPerApp ===
+                                                preset
+                                                    ? 'bg-primary text-primary-foreground shadow-xs'
+                                                    : 'border border-border/70 bg-muted/40 hover:bg-muted'
+                                            }`}
+                                        >
+                                            {preset}
+                                        </button>
+                                    ))}
+                                </div>
+                                <p className="text-[11px] leading-snug text-muted-foreground">
+                                    Défaut plateforme :{' '}
+                                    {initialFunctionsUnlimited
+                                        ? 'Illimité'
+                                        : initialMaxFunctionsPerApp}
+                                    . Les fonctions existantes sont conservées
+                                    en cas d&apos;abaissement.
+                                </p>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Plafond WS/SSE */}
+                    <div className="space-y-1.5 py-3">
+                        <Label
+                            htmlFor="edit-max-connections"
+                            className="flex items-center justify-between text-xs font-semibold"
+                        >
+                            <span className="flex items-center gap-1.5">
+                                <Radio className="size-3.5 text-blue-500" />
+                                Connexions WS/SSE max
+                            </span>
+                            <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                Défaut : {initialWsConnections}
+                            </span>
+                        </Label>
+                        <Input
+                            id="edit-max-connections"
+                            type="number"
+                            min={1}
+                            max={10000}
+                            value={quotaMaxConnectionsPerApp}
+                            onChange={(e) =>
+                                setQuotaMaxConnectionsPerApp(
+                                    Math.max(
+                                        1,
+                                        Math.min(
+                                            10000,
+                                            Number(e.target.value) || 1,
+                                        ),
+                                    ),
+                                )
+                            }
+                            className="h-8 font-mono text-xs"
+                            required
+                        />
+                        <div className="flex flex-wrap gap-1">
+                            {WS_CONNECTIONS_PRESETS.map((preset) => (
+                                <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() =>
+                                        setQuotaMaxConnectionsPerApp(preset)
+                                    }
+                                    className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                                        quotaMaxConnectionsPerApp === preset
+                                            ? 'bg-primary text-primary-foreground shadow-xs'
+                                            : 'border border-border/70 bg-muted/40 hover:bg-muted'
+                                    }`}
+                                >
+                                    {preset}
+                                </button>
+                            ))}
+                        </div>
+                        <p className="text-[11px] leading-snug text-muted-foreground">
+                            Plafond de connexions simultanées (WS / SSE) par
+                            application.
                         </p>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        {/* Plafond WS/SSE */}
-                        <div className="space-y-2 rounded-xl bg-muted/40 p-4">
-                            <Label
-                                htmlFor="edit-max-connections"
-                                className="flex items-center justify-between text-xs font-semibold"
-                            >
-                                <span className="flex items-center gap-1.5">
-                                    <Radio className="size-3.5 text-blue-500" />
-                                    Connexions WS/SSE max
-                                </span>
-                                <span className="font-mono text-[10px] font-normal text-muted-foreground">
-                                    Défaut : {DEFAULT_WS_CONNECTIONS}
-                                </span>
-                            </Label>
-                            <Input
-                                id="edit-max-connections"
-                                type="number"
-                                min={1}
-                                max={10000}
-                                value={quotaMaxConnectionsPerApp}
-                                onChange={(e) =>
-                                    setQuotaMaxConnectionsPerApp(
-                                        Math.max(
-                                            1,
-                                            Math.min(
-                                                10000,
-                                                Number(e.target.value) || 1,
-                                            ),
+                    {/* Plafond appareils Push */}
+                    <div className="space-y-1.5 py-3">
+                        <Label
+                            htmlFor="edit-max-push-devices"
+                            className="flex items-center justify-between text-xs font-semibold"
+                        >
+                            <span className="flex items-center gap-1.5">
+                                <Bell className="size-3.5 text-violet-500" />
+                                Appareils Push max
+                            </span>
+                            <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                Défaut : {initialPushDevices}
+                            </span>
+                        </Label>
+                        <Input
+                            id="edit-max-push-devices"
+                            type="number"
+                            min={1}
+                            max={100000}
+                            value={quotaMaxPushDevicesPerApp}
+                            onChange={(e) =>
+                                setQuotaMaxPushDevicesPerApp(
+                                    Math.max(
+                                        1,
+                                        Math.min(
+                                            100000,
+                                            Number(e.target.value) || 1,
                                         ),
-                                    )
-                                }
-                                className="font-mono text-xs"
-                                required
-                            />
-                            <div className="flex flex-wrap gap-1.5">
-                                {WS_CONNECTIONS_PRESETS.map((preset) => (
-                                    <button
-                                        key={preset}
-                                        type="button"
-                                        onClick={() =>
-                                            setQuotaMaxConnectionsPerApp(preset)
-                                        }
-                                        className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
-                                            quotaMaxConnectionsPerApp === preset
-                                                ? 'bg-primary text-primary-foreground shadow-xs'
-                                                : 'bg-background hover:bg-muted'
-                                        }`}
-                                    >
-                                        {preset}
-                                    </button>
-                                ))}
-                            </div>
-                            <p className="text-[11px] text-muted-foreground">
-                                Plafond de connexions simultanées (WS / SSE) par
-                                application.
-                            </p>
+                                    ),
+                                )
+                            }
+                            className="h-8 font-mono text-xs"
+                            required
+                        />
+                        <div className="flex flex-wrap gap-1">
+                            {PUSH_DEVICES_PRESETS.map((preset) => (
+                                <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() =>
+                                        setQuotaMaxPushDevicesPerApp(preset)
+                                    }
+                                    className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                                        quotaMaxPushDevicesPerApp === preset
+                                            ? 'bg-primary text-primary-foreground shadow-xs'
+                                            : 'border border-border/70 bg-muted/40 hover:bg-muted'
+                                    }`}
+                                >
+                                    {preset}
+                                </button>
+                            ))}
                         </div>
-
-                        {/* Plafond appareils Push */}
-                        <div className="space-y-2 rounded-xl bg-muted/40 p-4">
-                            <Label
-                                htmlFor="edit-max-push-devices"
-                                className="flex items-center justify-between text-xs font-semibold"
-                            >
-                                <span className="flex items-center gap-1.5">
-                                    <Bell className="size-3.5 text-violet-500" />
-                                    Appareils Push max
-                                </span>
-                                <span className="font-mono text-[10px] font-normal text-muted-foreground">
-                                    Défaut : {DEFAULT_PUSH_DEVICES}
-                                </span>
-                            </Label>
-                            <Input
-                                id="edit-max-push-devices"
-                                type="number"
-                                min={1}
-                                max={100000}
-                                value={quotaMaxPushDevicesPerApp}
-                                onChange={(e) =>
-                                    setQuotaMaxPushDevicesPerApp(
-                                        Math.max(
-                                            1,
-                                            Math.min(
-                                                100000,
-                                                Number(e.target.value) || 1,
-                                            ),
-                                        ),
-                                    )
-                                }
-                                className="font-mono text-xs"
-                                required
-                            />
-                            <div className="flex flex-wrap gap-1.5">
-                                {PUSH_DEVICES_PRESETS.map((preset) => (
-                                    <button
-                                        key={preset}
-                                        type="button"
-                                        onClick={() =>
-                                            setQuotaMaxPushDevicesPerApp(preset)
-                                        }
-                                        className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
-                                            quotaMaxPushDevicesPerApp === preset
-                                                ? 'bg-primary text-primary-foreground shadow-xs'
-                                                : 'bg-background hover:bg-muted'
-                                        }`}
-                                    >
-                                        {preset}
-                                    </button>
-                                ))}
-                            </div>
-                            <p className="text-[11px] text-muted-foreground">
-                                Plafond d&apos;appareils enregistrés pour les
-                                notifications Push par application.
-                            </p>
-                        </div>
+                        <p className="text-[11px] leading-snug text-muted-foreground">
+                            Plafond d&apos;appareils enregistrés pour les
+                            notifications Push par application.
+                        </p>
                     </div>
 
-                    <div className="space-y-2 rounded-xl bg-muted/40 p-4">
+                    {/* Stockage maximal */}
+                    <div className="space-y-1.5 py-3">
                         <div className="flex items-center justify-between">
                             <Label
                                 htmlFor="edit-max-storage-mb"
@@ -1617,9 +1805,8 @@ export default function AdminUsersIndex({
                         </div>
 
                         {quotaUnlimitedStorage ? (
-                            <p className="text-xs text-muted-foreground">
-                                Aucune limite de stockage imposée à ce client.
-                                Actuellement utilisé :{' '}
+                            <p className="text-[11px] leading-snug text-muted-foreground">
+                                Aucune limite de stockage. Utilisé :{' '}
                                 <span className="font-mono font-medium text-foreground">
                                     {formatBytes(
                                         userToEditQuota?.used_storage_bytes ??
@@ -1629,7 +1816,7 @@ export default function AdminUsersIndex({
                                 .
                             </p>
                         ) : (
-                            <div className="space-y-2">
+                            <div className="space-y-1.5">
                                 <Input
                                     id="edit-max-storage-mb"
                                     type="number"
@@ -1644,10 +1831,10 @@ export default function AdminUsersIndex({
                                             ),
                                         )
                                     }
-                                    className="font-mono text-xs"
+                                    className="h-8 font-mono text-xs"
                                     required={!quotaUnlimitedStorage}
                                 />
-                                <div className="flex flex-wrap gap-1.5">
+                                <div className="flex flex-wrap gap-1">
                                     {STORAGE_PRESETS_MB.map((preset) => (
                                         <button
                                             key={preset.value}
@@ -1661,34 +1848,35 @@ export default function AdminUsersIndex({
                                                 quotaMaxStorageMb ===
                                                 preset.value
                                                     ? 'bg-primary text-primary-foreground shadow-xs'
-                                                    : 'bg-background hover:bg-muted'
+                                                    : 'border border-border/70 bg-muted/40 hover:bg-muted'
                                             }`}
                                         >
                                             {preset.label}
                                         </button>
                                     ))}
                                 </div>
-                                <p className="text-[11px] text-muted-foreground">
-                                    Actuellement consommé :{' '}
+                                <p className="text-[11px] leading-snug text-muted-foreground">
+                                    Consommé :{' '}
                                     <span className="font-mono font-medium text-foreground">
                                         {formatBytes(
                                             userToEditQuota?.used_storage_bytes ??
                                                 0,
                                         )}
                                     </span>{' '}
-                                    sur{' '}
+                                    /{' '}
                                     <span className="font-mono font-medium text-foreground">
                                         {formatStorageLimitMb(
                                             quotaMaxStorageMb,
                                         )}
                                     </span>{' '}
-                                    (cumulé sur toutes ses applications).
+                                    (cumulé).
                                 </p>
                             </div>
                         )}
                     </div>
 
-                    <div className="space-y-2 rounded-xl bg-muted/40 p-4">
+                    {/* Date d'expiration */}
+                    <div className="space-y-1.5 pt-3">
                         <div className="flex items-center justify-between">
                             <Label className="text-xs font-semibold">
                                 Date de suspension / expiration automatique
@@ -1707,7 +1895,7 @@ export default function AdminUsersIndex({
                         </div>
 
                         {quotaInfinite ? (
-                            <p className="text-xs text-muted-foreground">
+                            <p className="text-[11px] text-muted-foreground">
                                 Ce compte n&apos;expirera jamais automatiquement
                                 (validité illimitée).
                             </p>
@@ -1719,10 +1907,10 @@ export default function AdminUsersIndex({
                                     onChange={(e) =>
                                         setQuotaExpiresAt(e.target.value)
                                     }
-                                    className="font-mono text-xs"
+                                    className="h-8 font-mono text-xs"
                                     required={!quotaInfinite}
                                 />
-                                <p className="text-[11px] text-muted-foreground">
+                                <p className="text-[11px] leading-snug text-muted-foreground">
                                     Une fois cette date dépassée, le client sera
                                     redirigé vers la page de compte suspendu
                                     lors de sa connexion.

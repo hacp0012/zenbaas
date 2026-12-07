@@ -8,6 +8,7 @@ export type User = {
     max_apps?: number;
     max_storage_mb?: number | null;
     max_connections_per_app?: number;
+    max_functions_per_app?: number | null;
     used_storage_bytes?: number;
     expires_at?: string | null;
     apps_count?: number;

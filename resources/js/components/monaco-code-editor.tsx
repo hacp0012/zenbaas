@@ -32,6 +32,7 @@ loader.config({ monaco });
 
 let themesRegistered = false;
 let phpLanguageConfigured = false;
+let dotEnvLanguageConfigured = false;
 
 function ensureMonokaiThemes(monacoInstance: typeof monaco): void {
     if (themesRegistered) {
@@ -737,10 +738,86 @@ function ensurePhpTokenizerAndCompletions(monacoInstance: typeof monaco): void {
     });
 }
 
+function ensureDotEnvTokenizer(monacoInstance: typeof monaco): void {
+    if (dotEnvLanguageConfigured) {
+        return;
+    }
+    dotEnvLanguageConfigured = true;
+
+    const existingLangs = monacoInstance.languages.getLanguages();
+    if (!existingLangs.some((l) => l.id === 'dotenv')) {
+        monacoInstance.languages.register({
+            id: 'dotenv',
+            aliases: ['env', 'dotenv', '.env'],
+            extensions: ['.env'],
+        });
+    }
+
+    monacoInstance.languages.setMonarchTokensProvider('dotenv', {
+        defaultToken: '',
+        tokenPostfix: '.dotenv',
+        tokenizer: {
+            root: [
+                [/^\s*#.*$/, 'comment'],
+                [
+                    /^(\s*)(export)(\s+)([A-Za-z_][A-Za-z0-9_.-]*)(\s*)(=)/,
+                    [
+                        '',
+                        'keyword',
+                        '',
+                        'attribute.name',
+                        '',
+                        { token: 'operator', next: '@value' },
+                    ],
+                ],
+                [
+                    /^(\s*)([A-Za-z_][A-Za-z0-9_.-]*)(\s*)(=)/,
+                    [
+                        '',
+                        'attribute.name',
+                        '',
+                        { token: 'operator', next: '@value' },
+                    ],
+                ],
+                [/#.*$/, 'comment'],
+            ],
+            value: [
+                [/[ \t]+/, ''],
+                [/"/, 'string', '@doubleQuoted'],
+                [/'/, 'string', '@singleQuoted'],
+                [/#.*$/, 'comment', '@pop'],
+                [/\b(?:true|false|null)\b(?=[ \t]*(?:#.*)?$)/i, 'constant'],
+                [/-?\d+(?:\.\d+)?(?=[ \t]*(?:#.*)?$)/, 'number'],
+                [
+                    /\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*/,
+                    'variable',
+                ],
+                [/[^#\s$]+/, 'string'],
+                [/$/, '', '@pop'],
+            ],
+            doubleQuoted: [
+                [/\\./, 'string.escape'],
+                [
+                    /\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*/,
+                    'variable',
+                ],
+                [/[^\\"$]+/, 'string'],
+                [/"/, 'string', '@pop'],
+                [/\$/, 'string'],
+            ],
+            singleQuoted: [
+                [/\\./, 'string.escape'],
+                [/[^\\']+/, 'string'],
+                [/'/, 'string', '@pop'],
+            ],
+        },
+    });
+}
+
 function getDefaultSnippetForField(field: ZenbaseSchemaField): string {
     switch (field.type) {
         case 'string':
-            return `"${field.default !== undefined ? String(field.default) : ''}"`;
+            return `"${typeof field.default === 'string' || typeof field.default === 'number' || typeof field.default === 'boolean' ? String(field.default) : ''}"`;
         case 'number':
             return `${field.default !== undefined ? Number(field.default) : 0}`;
         case 'boolean':
@@ -759,7 +836,14 @@ function getDefaultSnippetForField(field: ZenbaseSchemaField): string {
 export type MonacoCodeEditorProps = {
     value: string;
     onChange?: (value: string) => void;
-    language?: 'php' | 'json' | 'typescript' | 'javascript' | 'markdown';
+    language?:
+        | 'php'
+        | 'json'
+        | 'typescript'
+        | 'javascript'
+        | 'markdown'
+        | 'dotenv'
+        | 'env';
     height?: string | number;
     readOnly?: boolean;
     edgeToEdge?: boolean;
@@ -784,7 +868,8 @@ export function MonacoCodeEditor({
     const { resolvedAppearance } = useAppearance();
     const editorId = useId();
     const safeEditorId = editorId.replace(/[^a-zA-Z0-9_-]/g, '');
-    const modelPath = `zenbase://editor/${safeEditorId}.${language}`;
+    const resolvedLanguage = language === 'env' ? 'dotenv' : language;
+    const modelPath = `zenbase://editor/${safeEditorId}.${resolvedLanguage}`;
     const activeTheme =
         resolvedAppearance === 'dark'
             ? 'zenbase-monokai-dark'
@@ -1264,15 +1349,16 @@ ${envProps}
             } ${className}`}
         >
             <Editor
-                key={`${editorId}-${language}`}
+                key={`${editorId}-${resolvedLanguage}`}
                 path={modelPath}
                 height={height}
-                language={language}
+                language={resolvedLanguage}
                 value={value}
                 theme={activeTheme}
                 beforeMount={(monacoInstance) => {
                     ensureMonokaiThemes(monacoInstance);
                     ensurePhpTokenizerAndCompletions(monacoInstance);
+                    ensureDotEnvTokenizer(monacoInstance);
                 }}
                 onChange={(val) => {
                     if (onChange) {

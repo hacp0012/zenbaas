@@ -42,7 +42,7 @@ class TenantManagerService
     }
 
     /**
-     * Get the size in bytes of the tenant SQLite database file.
+     * Get the total size in bytes of the tenant SQLite database file (including WAL/SHM sidecar files).
      */
     public function getDatabaseSizeBytes(App $app): int
     {
@@ -52,7 +52,16 @@ class TenantManagerService
             return 0;
         }
 
-        return (int) filesize($path);
+        $totalBytes = (int) filesize($path);
+
+        foreach (['-wal', '-shm'] as $suffix) {
+            $sidecarPath = $path.$suffix;
+            if (file_exists($sidecarPath)) {
+                $totalBytes += (int) filesize($sidecarPath);
+            }
+        }
+
+        return $totalBytes;
     }
 
     /**
@@ -76,6 +85,14 @@ class TenantManagerService
             'database' => $dbPath,
             'prefix' => '',
             'foreign_key_constraints' => true,
+            'busy_timeout' => config('database.connections.sqlite.busy_timeout', 5000),
+            'journal_mode' => config('database.connections.sqlite.journal_mode', 'WAL'),
+            'synchronous' => config('database.connections.sqlite.synchronous', 'NORMAL'),
+            'transaction_mode' => config('database.connections.sqlite.transaction_mode', 'IMMEDIATE'),
+            'pragmas' => config('database.connections.sqlite.pragmas', [
+                'temp_store' => 'MEMORY',
+                'cache_size' => -20000,
+            ]),
         ]);
 
         DB::purge('tenant');
@@ -237,7 +254,7 @@ class TenantManagerService
     }
 
     /**
-     * Delete the tenant SQLite database file when an application is removed.
+     * Delete the tenant SQLite database file (and any WAL/SHM sidecar files) when an application is removed.
      */
     public function deleteDatabase(App $app): void
     {
@@ -249,8 +266,11 @@ class TenantManagerService
             $this->currentApp = null;
         }
 
-        if (file_exists($dbPath)) {
-            @unlink($dbPath);
+        foreach (['', '-wal', '-shm'] as $suffix) {
+            $filePath = $dbPath.$suffix;
+            if (file_exists($filePath)) {
+                @unlink($filePath);
+            }
         }
     }
 }

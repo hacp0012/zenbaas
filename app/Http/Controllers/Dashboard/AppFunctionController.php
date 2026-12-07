@@ -20,6 +20,26 @@ class AppFunctionController extends Controller
     public function __construct(public FunctionRunnerService $runner) {}
 
     /**
+     * Check whether the application has reached its owner's per-app Web Functions quota.
+     */
+    private function quotaReachedMessage(App $app): ?string
+    {
+        $maxFunctions = $app->user?->maxFunctionsPerApp();
+
+        if ($maxFunctions === null) {
+            return null;
+        }
+
+        $currentCount = $app->functions()->count();
+
+        if ($currentCount < $maxFunctions) {
+            return null;
+        }
+
+        return "Limite atteinte : cette application possède déjà {$currentCount} / {$maxFunctions} Web Function(s) autorisée(s). Supprimez une fonction existante ou demandez une augmentation de quota.";
+    }
+
+    /**
      * Create a new serverless Web Function (JavaScript or PHP) for the application.
      */
     public function store(Request $request, App $app): RedirectResponse
@@ -45,6 +65,13 @@ class AppFunctionController extends Controller
 
         if ($app->functions()->where('name', $validated['name'])->exists()) {
             return back()->withErrors(['name' => 'Une fonction portant ce nom existe déjà dans cette application.']);
+        }
+
+        $quotaError = $this->quotaReachedMessage($app);
+        if ($quotaError !== null) {
+            return back()
+                ->withErrors(['name' => $quotaError])
+                ->with('error', $quotaError);
         }
 
         $function = $app->functions()->create([
@@ -201,6 +228,13 @@ class AppFunctionController extends Controller
             return redirect()
                 ->route('dashboard.apps.functions.editor', ['app' => $app->id, 'function' => $existing->id])
                 ->with('success', "La fonction existante « {$existing->name} » a été mise à jour depuis le fichier {$runtimeLabel} importé.");
+        }
+
+        $quotaError = $this->quotaReachedMessage($app);
+        if ($quotaError !== null) {
+            return back()
+                ->withErrors(['file' => $quotaError])
+                ->with('error', $quotaError);
         }
 
         $created = $app->functions()->create([

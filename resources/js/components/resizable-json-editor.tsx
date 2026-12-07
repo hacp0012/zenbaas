@@ -36,7 +36,9 @@ function validateJsonValue(
 
         if (
             (expectedType === 'object' || expectedType === 'map') &&
-            (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
+            (parsed === null ||
+                typeof parsed !== 'object' ||
+                Array.isArray(parsed))
         ) {
             return {
                 status: 'type_mismatch',
@@ -131,7 +133,9 @@ export function ResizableJsonEditor({
         );
 
         setEditorHeight((current) =>
-            current > minHeight + 8 ? minHeight : Math.max(minHeight, autoFitHeight),
+            current > minHeight + 8
+                ? minHeight
+                : Math.max(minHeight, autoFitHeight),
         );
     }
 
@@ -216,7 +220,7 @@ export function ResizableJsonEditor({
                 </div>
             )}
 
-            {/* Interactive Vertical Resize Handle (similar to CSS resize: vertical) */}
+            {/* Interactive Vertical Resize Handle (minimal, unobtrusive) */}
             <div
                 role="separator"
                 aria-orientation="horizontal"
@@ -227,29 +231,17 @@ export function ResizableJsonEditor({
                 onPointerUp={handleResizePointerUp}
                 onPointerCancel={handleResizePointerUp}
                 onDoubleClick={handleResizeDoubleClick}
-                className={`group relative flex h-3.5 w-full cursor-ns-resize items-center justify-center border-t border-border/70 bg-muted/35 select-none transition-colors hover:bg-muted/70 ${
-                    isResizing ? 'bg-emerald-500/15' : ''
+                className={`group flex h-1.5 w-full cursor-ns-resize items-center justify-center transition-colors select-none hover:bg-muted/40 ${
+                    isResizing ? 'bg-emerald-500/15' : 'bg-transparent'
                 }`}
             >
                 <span
-                    className={`h-0.5 w-8 rounded-full transition-colors ${
+                    className={`h-[2px] w-4 rounded-full transition-colors ${
                         isResizing
                             ? 'bg-emerald-500'
-                            : 'bg-muted-foreground/35 group-hover:bg-muted-foreground/65'
+                            : 'bg-muted-foreground/20 group-hover:bg-muted-foreground/55'
                     }`}
                 />
-                <svg
-                    aria-hidden="true"
-                    viewBox="0 0 10 10"
-                    className="pointer-events-none absolute right-1.5 bottom-0.5 size-2.5 text-muted-foreground/50 group-hover:text-muted-foreground"
-                >
-                    <path
-                        d="M9 1L1 9M9 5L5 9"
-                        stroke="currentColor"
-                        strokeWidth="1.2"
-                        strokeLinecap="round"
-                    />
-                </svg>
             </div>
         </div>
     );

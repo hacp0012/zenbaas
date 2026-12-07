@@ -344,337 +344,352 @@ export default function ClientAppShow({
                     </div>
                 </div>
 
-                {/* Top KPI Strip */}
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
-                                Appels API (SDK)
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <span className="text-2xl font-bold">
-                                        {app.api_calls_count.toLocaleString()}
-                                    </span>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                        Requêtes passerelle /api/v1
-                                    </p>
-                                </div>
-                                <Activity className="size-5 text-emerald-500" />
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
-                                Base SQLite Isolée
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <span className="text-2xl font-bold">
-                                        {formatBytes(app.database_size_bytes)}
-                                    </span>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                        {analytics.total_records.toLocaleString()}{' '}
-                                        doc(s) · {app.collections_count ?? 0}{' '}
-                                        collection(s)
-                                    </p>
-                                </div>
-                                <Database className="size-5 text-blue-500" />
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
-                                Utilisateurs Inscrits
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <span className="text-2xl font-bold">
-                                        {analytics.auth_breakdown.total.toLocaleString()}
-                                    </span>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                        {analytics.auth_breakdown.active}{' '}
-                                        actif(s) ·{' '}
-                                        {analytics.auth_breakdown.blocked}{' '}
-                                        bloqué(s)
-                                    </p>
-                                </div>
-                                <Users className="size-5 text-amber-500" />
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
-                                Fichiers & Functions
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <span className="text-2xl font-bold">
-                                        {app.files_count ??
-                                            app.files?.length ??
-                                            0}{' '}
-                                        /{' '}
-                                        {
-                                            analytics.functions_stats
-                                                .total_functions
-                                        }
-                                    </span>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                        {
-                                            analytics.functions_stats
-                                                .active_functions
-                                        }{' '}
-                                        fonction(s) active(s)
-                                    </p>
-                                </div>
-                                <Cpu className="size-5 text-purple-500" />
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Realtime, Push, Security Rules & MCP Status Strip */}
-                {(analytics.realtime_summary ||
-                    analytics.push_summary ||
-                    analytics.security_summary) && (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        {analytics.realtime_summary && (
-                            <Card>
-                                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                    <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
-                                        <Radio className="size-3.5 text-emerald-500" />
-                                        Realtime (WS &amp; SSE)
-                                    </CardTitle>
-                                    <Badge
-                                        variant={
-                                            analytics.realtime_summary.enabled
-                                                ? 'default'
-                                                : 'secondary'
-                                        }
-                                        className={
-                                            analytics.realtime_summary.enabled
-                                                ? 'bg-emerald-500/15 text-[10px] text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
-                                                : 'text-[10px]'
-                                        }
-                                    >
-                                        {analytics.realtime_summary.enabled
-                                            ? analytics.realtime_summary
-                                                  .server_online
-                                                ? 'En ligne'
-                                                : 'Actif'
-                                            : 'Désactivé'}
-                                    </Badge>
-                                </CardHeader>
-                                <CardContent className="space-y-2">
-                                    <div className="flex items-baseline justify-between">
-                                        <span className="font-mono text-xl font-bold">
-                                            {
-                                                analytics.realtime_summary
-                                                    .active_connections
-                                            }{' '}
-                                            <span className="text-xs font-normal text-muted-foreground">
-                                                /{' '}
-                                                {
-                                                    analytics.realtime_summary
-                                                        .max_connections
-                                                }
-                                            </span>
+                {/* Top KPI Strips */}
+                <div className="space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <Card className="gap-1.5 py-3">
+                            <CardHeader className="px-4">
+                                <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
+                                    Appels API (SDK)
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="px-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div>
+                                        <span className="text-2xl leading-tight font-bold">
+                                            {app.api_calls_count.toLocaleString()}
                                         </span>
-                                        <Link
-                                            href={`/dashboard/apps/${app.id}/realtime`}
-                                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
-                                        >
-                                            Configurer
-                                            <ArrowRight className="size-3" />
-                                        </Link>
+                                        <p className="mt-0.5 text-xs text-muted-foreground">
+                                            Requêtes passerelle /api/v1
+                                        </p>
                                     </div>
-                                    <p className="text-[11px] text-muted-foreground">
-                                        Plafond compte :{' '}
-                                        {
-                                            analytics.realtime_summary
-                                                .account_max_connections
-                                        }{' '}
-                                        conn./app
-                                    </p>
-                                </CardContent>
-                            </Card>
-                        )}
+                                    <Activity className="size-5 shrink-0 text-emerald-500" />
+                                </div>
+                            </CardContent>
+                        </Card>
 
-                        {analytics.push_summary && (
-                            <Card>
-                                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                    <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
-                                        <Bell className="size-3.5 text-blue-500" />
-                                        Zenbase Push
-                                    </CardTitle>
-                                    <Badge
-                                        variant={
-                                            analytics.push_summary.enabled
-                                                ? 'default'
-                                                : 'secondary'
-                                        }
-                                        className={
-                                            analytics.push_summary.enabled
-                                                ? 'bg-blue-500/15 text-[10px] text-blue-700 hover:bg-blue-500/15 dark:text-blue-300'
-                                                : 'text-[10px]'
-                                        }
-                                    >
-                                        {analytics.push_summary.enabled
-                                            ? 'Actif'
-                                            : 'Désactivé'}
-                                    </Badge>
-                                </CardHeader>
-                                <CardContent className="space-y-2">
-                                    <div className="flex items-baseline justify-between">
-                                        <span className="font-mono text-xl font-bold">
-                                            {
-                                                analytics.push_summary
-                                                    .devices_count
-                                            }{' '}
-                                            <span className="text-xs font-normal text-muted-foreground">
-                                                appareil(s)
-                                            </span>
+                        <Card className="gap-1.5 py-3">
+                            <CardHeader className="px-4">
+                                <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
+                                    Base SQLite Isolée
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="px-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div>
+                                        <span className="text-2xl leading-tight font-bold">
+                                            {formatBytes(
+                                                app.database_size_bytes,
+                                            )}
                                         </span>
-                                        <Link
-                                            href={`/dashboard/apps/${app.id}/push`}
-                                            className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
-                                        >
-                                            Console
-                                            <ArrowRight className="size-3" />
-                                        </Link>
+                                        <p className="mt-0.5 text-xs text-muted-foreground">
+                                            {analytics.total_records.toLocaleString()}{' '}
+                                            doc(s) ·{' '}
+                                            {app.collections_count ?? 0}{' '}
+                                            collection(s)
+                                        </p>
                                     </div>
-                                    <p className="text-[11px] text-muted-foreground">
-                                        {
-                                            analytics.push_summary.topics_count
-                                        }{' '}
-                                        topic(s) ·{' '}
-                                        {analytics.push_summary.delivered_count}{' '}
-                                        livrée(s)
-                                    </p>
-                                </CardContent>
-                            </Card>
-                        )}
+                                    <Database className="size-5 shrink-0 text-blue-500" />
+                                </div>
+                            </CardContent>
+                        </Card>
 
-                        {analytics.security_summary && (
-                            <>
-                                <Card>
-                                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                        <Card className="gap-1.5 py-3">
+                            <CardHeader className="px-4">
+                                <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
+                                    Utilisateurs Inscrits
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="px-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div>
+                                        <span className="text-2xl leading-tight font-bold">
+                                            {analytics.auth_breakdown.total.toLocaleString()}
+                                        </span>
+                                        <p className="mt-0.5 text-xs text-muted-foreground">
+                                            {analytics.auth_breakdown.active}{' '}
+                                            actif(s) ·{' '}
+                                            {analytics.auth_breakdown.blocked}{' '}
+                                            bloqué(s)
+                                        </p>
+                                    </div>
+                                    <Users className="size-5 shrink-0 text-amber-500" />
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card className="gap-1.5 py-3">
+                            <CardHeader className="px-4">
+                                <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
+                                    Fichiers & Functions
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="px-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div>
+                                        <span className="text-2xl leading-tight font-bold">
+                                            {app.files_count ??
+                                                app.files?.length ??
+                                                0}{' '}
+                                            /{' '}
+                                            {
+                                                analytics.functions_stats
+                                                    .total_functions
+                                            }
+                                        </span>
+                                        <p className="mt-0.5 text-xs text-muted-foreground">
+                                            {
+                                                analytics.functions_stats
+                                                    .active_functions
+                                            }{' '}
+                                            fonction(s) active(s)
+                                        </p>
+                                    </div>
+                                    <Cpu className="size-5 shrink-0 text-purple-500" />
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    {/* Realtime, Push, Security Rules & MCP Status Strip */}
+                    {(analytics.realtime_summary ||
+                        analytics.push_summary ||
+                        analytics.security_summary) && (
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            {analytics.realtime_summary && (
+                                <Card className="gap-1.5 py-3">
+                                    <CardHeader className="flex flex-row items-center justify-between px-4">
                                         <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
-                                            <ShieldCheck className="size-3.5 text-emerald-500" />
-                                            Règles DB (RLS)
+                                            <Radio className="size-3.5 text-emerald-500" />
+                                            Realtime (WS &amp; SSE)
                                         </CardTitle>
                                         <Badge
-                                            variant="secondary"
+                                            variant={
+                                                analytics.realtime_summary
+                                                    .enabled
+                                                    ? 'default'
+                                                    : 'secondary'
+                                            }
                                             className={
-                                                analytics.security_summary
-                                                    .default_rules_policy ===
-                                                'deny'
-                                                    ? 'bg-emerald-500/15 text-[10px] text-emerald-700 dark:text-emerald-300'
-                                                    : 'bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300'
+                                                analytics.realtime_summary
+                                                    .enabled
+                                                    ? 'bg-emerald-500/15 text-[10px] text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                                                    : 'text-[10px]'
                                             }
                                         >
-                                            {analytics.security_summary
-                                                .default_rules_policy === 'deny'
-                                                ? 'Prod (Fermé)'
-                                                : 'Dev (Ouvert)'}
+                                            {analytics.realtime_summary.enabled
+                                                ? analytics.realtime_summary
+                                                      .server_online
+                                                    ? 'En ligne'
+                                                    : 'Actif'
+                                                : 'Désactivé'}
                                         </Badge>
                                     </CardHeader>
-                                    <CardContent className="space-y-2">
-                                        <div className="flex items-baseline justify-between">
+                                    <CardContent className="space-y-1 px-4">
+                                        <div className="flex items-baseline justify-between gap-2">
                                             <span className="font-mono text-xl font-bold">
                                                 {
-                                                    analytics.security_summary
-                                                        .protected_collections_count
+                                                    analytics.realtime_summary
+                                                        .active_connections
                                                 }{' '}
                                                 <span className="text-xs font-normal text-muted-foreground">
                                                     /{' '}
                                                     {
                                                         analytics
-                                                            .security_summary
-                                                            .total_collections_count
+                                                            .realtime_summary
+                                                            .max_connections
                                                     }
                                                 </span>
                                             </span>
                                             <Link
-                                                href={`/dashboard/apps/${app.id}/database`}
+                                                href={`/dashboard/apps/${app.id}/realtime`}
                                                 className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
-                                            >
-                                                Règles
-                                                <ArrowRight className="size-3" />
-                                            </Link>
-                                        </div>
-                                        <p className="text-[11px] text-muted-foreground">
-                                            Collection(s) avec règles explicites
-                                        </p>
-                                    </CardContent>
-                                </Card>
-
-                                <Card>
-                                    <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                        <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
-                                            <Bot className="size-3.5 text-purple-500" />
-                                            Serveur MCP (IA)
-                                        </CardTitle>
-                                        <Badge
-                                            variant={
-                                                analytics.security_summary
-                                                    .mcp_enabled
-                                                    ? 'default'
-                                                    : 'secondary'
-                                            }
-                                            className={
-                                                analytics.security_summary
-                                                    .mcp_enabled
-                                                    ? 'bg-purple-500/15 text-[10px] text-purple-700 hover:bg-purple-500/15 dark:text-purple-300'
-                                                    : 'text-[10px]'
-                                            }
-                                        >
-                                            {analytics.security_summary
-                                                .mcp_enabled
-                                                ? analytics.security_summary
-                                                      .mcp_read_only
-                                                    ? 'Lecture seule'
-                                                    : 'Lecture/Écriture'
-                                                : 'Désactivé'}
-                                        </Badge>
-                                    </CardHeader>
-                                    <CardContent className="space-y-2">
-                                        <div className="flex items-baseline justify-between">
-                                            <span className="font-mono text-sm font-semibold">
-                                                POST /mcp
-                                            </span>
-                                            <Link
-                                                href={`/dashboard/apps/${app.id}/mcp`}
-                                                className="inline-flex items-center gap-1 text-xs font-medium text-purple-600 hover:underline dark:text-purple-400"
                                             >
                                                 Configurer
                                                 <ArrowRight className="size-3" />
                                             </Link>
                                         </div>
                                         <p className="text-[11px] text-muted-foreground">
-                                            Outils DB, Functions, Realtime &amp;
-                                            Push
+                                            Plafond compte :{' '}
+                                            {
+                                                analytics.realtime_summary
+                                                    .account_max_connections
+                                            }{' '}
+                                            conn./app
                                         </p>
                                     </CardContent>
                                 </Card>
-                            </>
-                        )}
-                    </div>
-                )}
+                            )}
+
+                            {analytics.push_summary && (
+                                <Card className="gap-1.5 py-3">
+                                    <CardHeader className="flex flex-row items-center justify-between px-4">
+                                        <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
+                                            <Bell className="size-3.5 text-blue-500" />
+                                            Zenbase Push
+                                        </CardTitle>
+                                        <Badge
+                                            variant={
+                                                analytics.push_summary.enabled
+                                                    ? 'default'
+                                                    : 'secondary'
+                                            }
+                                            className={
+                                                analytics.push_summary.enabled
+                                                    ? 'bg-blue-500/15 text-[10px] text-blue-700 hover:bg-blue-500/15 dark:text-blue-300'
+                                                    : 'text-[10px]'
+                                            }
+                                        >
+                                            {analytics.push_summary.enabled
+                                                ? 'Actif'
+                                                : 'Désactivé'}
+                                        </Badge>
+                                    </CardHeader>
+                                    <CardContent className="space-y-1 px-4">
+                                        <div className="flex items-baseline justify-between gap-2">
+                                            <span className="font-mono text-xl font-bold">
+                                                {
+                                                    analytics.push_summary
+                                                        .devices_count
+                                                }{' '}
+                                                <span className="text-xs font-normal text-muted-foreground">
+                                                    appareil(s)
+                                                </span>
+                                            </span>
+                                            <Link
+                                                href={`/dashboard/apps/${app.id}/push`}
+                                                className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                                            >
+                                                Console
+                                                <ArrowRight className="size-3" />
+                                            </Link>
+                                        </div>
+                                        <p className="text-[11px] text-muted-foreground">
+                                            {
+                                                analytics.push_summary
+                                                    .topics_count
+                                            }{' '}
+                                            topic(s) ·{' '}
+                                            {
+                                                analytics.push_summary
+                                                    .delivered_count
+                                            }{' '}
+                                            livrée(s)
+                                        </p>
+                                    </CardContent>
+                                </Card>
+                            )}
+
+                            {analytics.security_summary && (
+                                <>
+                                    <Card className="gap-1.5 py-3">
+                                        <CardHeader className="flex flex-row items-center justify-between px-4">
+                                            <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
+                                                <ShieldCheck className="size-3.5 text-emerald-500" />
+                                                Règles DB (RLS)
+                                            </CardTitle>
+                                            <Badge
+                                                variant="secondary"
+                                                className={
+                                                    analytics.security_summary
+                                                        .default_rules_policy ===
+                                                    'deny'
+                                                        ? 'bg-emerald-500/15 text-[10px] text-emerald-700 dark:text-emerald-300'
+                                                        : 'bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300'
+                                                }
+                                            >
+                                                {analytics.security_summary
+                                                    .default_rules_policy ===
+                                                'deny'
+                                                    ? 'Prod (Fermé)'
+                                                    : 'Dev (Ouvert)'}
+                                            </Badge>
+                                        </CardHeader>
+                                        <CardContent className="space-y-1 px-4">
+                                            <div className="flex items-baseline justify-between gap-2">
+                                                <span className="font-mono text-xl font-bold">
+                                                    {
+                                                        analytics
+                                                            .security_summary
+                                                            .protected_collections_count
+                                                    }{' '}
+                                                    <span className="text-xs font-normal text-muted-foreground">
+                                                        /{' '}
+                                                        {
+                                                            analytics
+                                                                .security_summary
+                                                                .total_collections_count
+                                                        }
+                                                    </span>
+                                                </span>
+                                                <Link
+                                                    href={`/dashboard/apps/${app.id}/database`}
+                                                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                                                >
+                                                    Règles
+                                                    <ArrowRight className="size-3" />
+                                                </Link>
+                                            </div>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                Collection(s) avec règles
+                                                explicites
+                                            </p>
+                                        </CardContent>
+                                    </Card>
+
+                                    <Card className="gap-1.5 py-3">
+                                        <CardHeader className="flex flex-row items-center justify-between px-4">
+                                            <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
+                                                <Bot className="size-3.5 text-purple-500" />
+                                                Serveur MCP (IA)
+                                            </CardTitle>
+                                            <Badge
+                                                variant={
+                                                    analytics.security_summary
+                                                        .mcp_enabled
+                                                        ? 'default'
+                                                        : 'secondary'
+                                                }
+                                                className={
+                                                    analytics.security_summary
+                                                        .mcp_enabled
+                                                        ? 'bg-purple-500/15 text-[10px] text-purple-700 hover:bg-purple-500/15 dark:text-purple-300'
+                                                        : 'text-[10px]'
+                                                }
+                                            >
+                                                {analytics.security_summary
+                                                    .mcp_enabled
+                                                    ? analytics.security_summary
+                                                          .mcp_read_only
+                                                        ? 'Lecture seule'
+                                                        : 'Lecture/Écriture'
+                                                    : 'Désactivé'}
+                                            </Badge>
+                                        </CardHeader>
+                                        <CardContent className="space-y-1 px-4">
+                                            <div className="flex items-baseline justify-between gap-2">
+                                                <span className="font-mono text-sm font-semibold">
+                                                    POST /mcp
+                                                </span>
+                                                <Link
+                                                    href={`/dashboard/apps/${app.id}/mcp`}
+                                                    className="inline-flex items-center gap-1 text-xs font-medium text-purple-600 hover:underline dark:text-purple-400"
+                                                >
+                                                    Configurer
+                                                    <ArrowRight className="size-3" />
+                                                </Link>
+                                            </div>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                Outils DB, Functions, Realtime
+                                                &amp; Push
+                                            </p>
+                                        </CardContent>
+                                    </Card>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
 
                 {/* Primary Charts Row: 7-Day Activity & Storage Breakdown */}
                 <div className="grid gap-6 lg:grid-cols-12">

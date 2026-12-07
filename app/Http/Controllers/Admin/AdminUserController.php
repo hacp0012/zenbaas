@@ -125,6 +125,7 @@ class AdminUserController extends Controller
                 'max_storage_mb' => $user->max_storage_mb !== null ? (int) $user->max_storage_mb : null,
                 'max_connections_per_app' => $user->maxConnectionsPerApp(),
                 'max_push_devices_per_app' => $user->maxPushDevicesPerApp(),
+                'max_functions_per_app' => $user->maxFunctionsPerApp(),
                 'used_storage_bytes' => (int) ($storageByUser[$user->id] ?? 0),
                 'expires_at' => $user->expires_at?->toIso8601String(),
                 'apps_count' => (int) $user->apps_count,
@@ -177,6 +178,7 @@ class AdminUserController extends Controller
                 'max_storage_mb' => $defaults['default_user_max_storage_mb'],
                 'max_connections_per_app' => $defaults['default_user_max_connections_per_app'],
                 'max_push_devices_per_app' => $defaults['default_push_max_devices'],
+                'max_functions_per_app' => $defaults['default_user_max_functions_per_app'],
             ],
             'filters' => [
                 'search' => $search,
@@ -203,6 +205,7 @@ class AdminUserController extends Controller
             'max_storage_mb' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1048576'],
             'max_connections_per_app' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:10000'],
             'max_push_devices_per_app' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000'],
+            'max_functions_per_app' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000'],
             'expires_at' => ['nullable', 'date'],
         ]);
 
@@ -216,6 +219,9 @@ class AdminUserController extends Controller
         $maxPushDevicesPerApp = array_key_exists('max_push_devices_per_app', $validated) && $validated['max_push_devices_per_app'] !== null
             ? (int) $validated['max_push_devices_per_app']
             : $defaults['default_push_max_devices'];
+        $maxFunctionsPerApp = array_key_exists('max_functions_per_app', $validated)
+            ? ($validated['max_functions_per_app'] !== null ? (int) $validated['max_functions_per_app'] : null)
+            : $defaults['default_user_max_functions_per_app'];
 
         $expiresAt = array_key_exists('expires_at', $validated)
             ? (! empty($validated['expires_at']) ? $validated['expires_at'] : null)
@@ -231,6 +237,7 @@ class AdminUserController extends Controller
             'max_storage_mb' => $maxStorageMb,
             'max_connections_per_app' => $maxConnectionsPerApp,
             'max_push_devices_per_app' => $maxPushDevicesPerApp,
+            'max_functions_per_app' => $maxFunctionsPerApp,
             'expires_at' => $expiresAt,
             'email_verified_at' => now(),
         ]);
@@ -273,6 +280,7 @@ class AdminUserController extends Controller
             'max_storage_mb' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1048576'],
             'max_connections_per_app' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:10000'],
             'max_push_devices_per_app' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000'],
+            'max_functions_per_app' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000'],
             'expires_at' => ['nullable', 'date'],
         ]);
 
@@ -294,6 +302,12 @@ class AdminUserController extends Controller
         if (array_key_exists('max_push_devices_per_app', $validated)) {
             $user->max_push_devices_per_app = $validated['max_push_devices_per_app'] !== null
                 ? (int) $validated['max_push_devices_per_app']
+                : null;
+        }
+
+        if (array_key_exists('max_functions_per_app', $validated)) {
+            $user->max_functions_per_app = $validated['max_functions_per_app'] !== null
+                ? (int) $validated['max_functions_per_app']
                 : null;
         }
 

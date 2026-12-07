@@ -42,6 +42,7 @@ class CreateNewUser implements CreatesNewUsers
             'max_storage_mb' => $defaults['default_user_max_storage_mb'],
             'max_connections_per_app' => $defaults['default_user_max_connections_per_app'],
             'max_push_devices_per_app' => $defaults['default_push_max_devices'],
+            'max_functions_per_app' => $defaults['default_user_max_functions_per_app'],
             'expires_at' => $expiresAt,
         ]);
 

@@ -147,6 +147,39 @@ if exist "%ROOT_DIR%\docs" (
     if errorlevel 1 goto :fail
 )
 
+REM sdks/<sdk>/ : uniquement README.md et docs/ (ou doc/) pour le lecteur /docs (sans code source ni node_modules)
+if exist "%ROOT_DIR%\sdks" (
+    for /D %%D in ("%ROOT_DIR%\sdks\*") do (
+        set "SDK_NAME=%%~nxD"
+        set "SDK_HAS_DOCS=0"
+        if exist "%%~fD\docs" set "SDK_HAS_DOCS=1"
+        if exist "%%~fD\doc" set "SDK_HAS_DOCS=1"
+        if exist "%%~fD\README.md" set "SDK_HAS_DOCS=1"
+
+        if "!SDK_HAS_DOCS!"=="1" (
+            if not exist "%STAGE_DIR%\sdks\!SDK_NAME!" mkdir "%STAGE_DIR%\sdks\!SDK_NAME!" >nul 2>&1
+
+            for /f "delims=" %%R in ('dir /B /A:-D "%%~fD\README.md" 2^>nul') do (
+                copy /Y "%%~fD\%%R" "%STAGE_DIR%\sdks\!SDK_NAME!\%%R" >nul
+                if errorlevel 1 (
+                    echo [ERREUR] Impossible de copier sdks\!SDK_NAME!\%%R
+                    goto :fail
+                )
+            )
+
+            if exist "%%~fD\docs" (
+                call :copy_dir "sdks\!SDK_NAME!\docs" "" ""
+                if errorlevel 1 goto :fail
+            )
+
+            if exist "%%~fD\doc" (
+                call :copy_dir "sdks\!SDK_NAME!\doc" "" ""
+                if errorlevel 1 goto :fail
+            )
+        )
+    )
+)
+
 REM public/ : inclut public\build, EXCLUT public\storage (symlink prod), public\.htaccess et public\hot
 call :copy_dir "public" "storage" "hot .htaccess fonts-manifest.dev.json"
 if errorlevel 1 goto :fail

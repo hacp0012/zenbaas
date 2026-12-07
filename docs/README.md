@@ -12,6 +12,7 @@ L'architecture documentaire de Zenbase est organisée de manière décentralisé
 
 | Guide | Emplacement | Description |
 | :--- | :--- | :--- |
+| **Guide de démarrage rapide** | `docs/guide-de-demarrage-rapide.md` | [Guide de démarrage rapide](./guide-de-demarrage-rapide.md) — Création du projet, installation du SDK (JS/TS & Flutter), installation des Skills (`npx` et `.zip`), configuration du serveur MCP et utilitaires / réglages essentiels (CORS, RLS, `.env`, Realtime & Push). |
 | **Règles de Sécurité DB (RLS)** | `docs/database-rules.md` | [Guide des Règles de Base de Données](./database-rules.md) — Pare-feu par collection et par document (`list`, `get`, `create`, `update`, `delete`), moteur AST sécurisé sans `eval()`, pushdown SQLite JSON1, 5 presets 1-clic et Simulateur Dashboard. |
 | **Web Functions (JavaScript / Node.js)** | `docs/web-functions-js.md` | [Guide Web Functions JS & Stubs `.d.ts`](./web-functions-js.md) — Runtime par défaut sur `node:worker_threads`, `export default async function`, `Promise.all`, référence `event` / `context`, sandbox V8 et autocomplétion `zenbase-functions.d.ts`. |
 | **Web Functions (PHP 8.5 Serverless)** | `docs/web-functions-php.md` | [Guide Web Functions PHP & Stubs `.php`](./web-functions-php.md) — Anatomie d'une closure PHP, référence `$event` / `$context`, sécurité du sandbox lexical et autocomplétion locale avec `zenbase-stubs.php`. |

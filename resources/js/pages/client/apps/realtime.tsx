@@ -707,10 +707,12 @@ return function (array $event, object $context) {
                 )}
 
                 {/* Status & Live Stats */}
-                <div className="grid gap-4 md:grid-cols-4">
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardDescription>Serveur Node.js</CardDescription>
+                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+                    <Card className="gap-1 py-3">
+                        <CardHeader className="gap-1 px-4">
+                            <CardDescription className="text-xs">
+                                Serveur Node.js
+                            </CardDescription>
                             <CardTitle className="flex items-center gap-2 text-lg">
                                 {realtimeServer.online ? (
                                     <>
@@ -725,16 +727,16 @@ return function (array $event, object $context) {
                                 )}
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="text-xs text-muted-foreground">
+                        <CardContent className="px-4 text-xs text-muted-foreground">
                             {realtimeServer.stats
                                 ? `Uptime : ${realtimeServer.stats.uptime_seconds}s`
                                 : 'Non joignable sur ZENBASE_REALTIME_INTERNAL_URL'}
                         </CardContent>
                     </Card>
 
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardDescription>
+                    <Card className="gap-1 py-3">
+                        <CardHeader className="gap-1 px-4">
+                            <CardDescription className="text-xs">
                                 Connexions actives
                             </CardDescription>
                             <CardTitle className="text-lg">
@@ -742,33 +744,37 @@ return function (array $event, object $context) {
                                 {realtimeSettings.max_connections}
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="text-xs text-muted-foreground">
+                        <CardContent className="px-4 text-xs text-muted-foreground">
                             WS : {realtimeServer.stats?.ws_connections ?? 0} ·
                             SSE : {realtimeServer.stats?.sse_connections ?? 0}
                         </CardContent>
                     </Card>
 
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardDescription>Salons actifs</CardDescription>
+                    <Card className="gap-1 py-3">
+                        <CardHeader className="gap-1 px-4">
+                            <CardDescription className="text-xs">
+                                Salons actifs
+                            </CardDescription>
                             <CardTitle className="text-lg">
                                 {realtimeServer.stats?.channels_count ?? 0}
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="text-xs text-muted-foreground">
+                        <CardContent className="px-4 text-xs text-muted-foreground">
                             DB, Presence &amp; Broadcast confondus
                         </CardContent>
                     </Card>
 
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardDescription>Membres Presence</CardDescription>
+                    <Card className="gap-1 py-3">
+                        <CardHeader className="gap-1 px-4">
+                            <CardDescription className="text-xs">
+                                Membres Presence
+                            </CardDescription>
                             <CardTitle className="text-lg">
                                 {realtimeServer.stats?.presence_members_count ??
                                     0}
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="text-xs text-muted-foreground">
+                        <CardContent className="px-4 text-xs text-muted-foreground">
                             Suivis en mémoire côté Node.js
                         </CardContent>
                     </Card>
