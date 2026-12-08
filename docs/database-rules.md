@@ -1,6 +1,6 @@
 # Règles de Sécurité de la Base de Données (Collection Security Rules / RLS)
 
-Les **Règles de Sécurité de la Base de Données** de Zenbase jouent le rôle de **pare-feu fin par collection et par document** (équivalent moderne de *Firebase Security Rules* et *Supabase Row-Level Security*) pour toutes les requêtes directes utilisant la **clé publique (`zb_pub_...`)**.
+Les **Règles de Sécurité de la Base de Données** de Zenbase jouent le rôle de **pare-feu fin par collection et par document** (*Row-Level Security*) pour toutes les requêtes directes utilisant la **clé publique (`zb_pub_...`)**.
 
 Elles permettent à vos applications frontends (**React, Next.js, Vue, Flutter/Dart**) d'interroger et de modifier directement vos collections NoSQL SQLite JSON1 en toute sécurité, sans avoir à écrire une Web Function pour chaque opération CRUD.
 

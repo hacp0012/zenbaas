@@ -1,6 +1,6 @@
 # Notifications Push (`zb.push`)
 
-Le module `zb.push` du SDK `@hacp0012/zenbase-sdk` offre une API inspirée de FCM, **100 % souveraine** (Web Push VAPID navigateur/PWA + WebSocket/SSE Store & Forward).
+Le module `zb.push` du SDK `@hacp0012/zenbase-sdk` offre une API de notifications push **100 % souveraine et autonome** (Web Push VAPID navigateur/PWA + WebSocket/SSE Store & Forward).
 
 ## 1. Enregistrer un appareil (`getToken`)
 

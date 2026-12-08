@@ -1,6 +1,6 @@
 # Serveur MCP (Model Context Protocol)
 
-Zenbase intègre nativement un **serveur MCP distant (Streamable HTTP)** par application cliente, propulsé par `laravel/mcp`. Il permet à vos IDE et agents IA (**Cursor**, **Claude Code**, **VS Code**, **Antigravity**, **Windsurf**, etc.) d'inspecter et de manipuler directement le backend de votre application Zenbase sans installer de binaire local.
+Zenbase intègre nativement un **serveur MCP distant (Streamable HTTP)** par application cliente. Il permet à vos IDE et agents IA (**Cursor**, **Claude Code**, **VS Code**, **Antigravity**, **Windsurf**, etc.) d'inspecter et de manipuler directement le backend de votre application Zenbase sans installer de binaire local.
 
 > Consultez également la documentation des [Web Functions JavaScript](./web-functions-js.md), des [Web Functions PHP](./web-functions-php.md) et le guide [Démarrage du SDK JS/TS](../sdks/js-ts/docs/getting-started.md).
 
@@ -110,10 +110,10 @@ claude mcp add --transport http zenbase-mon-app https://votre-instance-zenbase.t
 
 ### Tester en local avec l'inspecteur MCP
 
-En environnement de développement, vous pouvez inspecter les tools, resources et prompts avec la commande officielle Laravel MCP :
+En environnement de développement, vous pouvez inspecter les tools, resources et prompts avec l'inspecteur MCP standard :
 
 ```bash
-php artisan mcp:inspector /mcp
+npx @modelcontextprotocol/inspector https://votre-instance-zenbase.tld/mcp
 ```
 
 ---

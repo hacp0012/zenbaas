@@ -1,7 +1,7 @@
 {
     "name": "Zenbase",
     "short_name": "Zenbase",
-    "description": "Plateforme Backend-as-a-Service multi-tenant propulsée par Laravel et SQLite JSON1 isolé : API NoSQL instantanées, Auth OTP, Stockage cloisonné, Web Functions PHP et Serveur MCP.",
+    "description": "Plateforme Backend-as-a-Service multi-tenant avec SQLite JSON1 isolé : API NoSQL instantanées, Auth OTP, Stockage cloisonné, Web Functions (PHP & Node.js / TypeScript) et Serveur MCP.",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#040506",

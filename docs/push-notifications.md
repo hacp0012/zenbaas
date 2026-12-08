@@ -1,6 +1,6 @@
 # Notifications Push (Zenbase Push)
 
-**Zenbase Push** est un service de notifications push **100 % souverain et autonome** (zéro compte Google Firebase / FCM requis), conçu avec la même ergonomie développeur que FCM pour être intégré en quelques lignes dans vos applications Web, PWA, Flutter, Desktop ou packages tiers.
+**Zenbase Push** est un service de notifications push **100 % souverain et autonome** (sans aucun compte ou service tiers propriétaire requis), conçu pour être intégré en quelques lignes dans vos applications Web, PWA, Flutter, Desktop ou packages tiers.
 
 ---
 

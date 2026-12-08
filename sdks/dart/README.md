@@ -90,7 +90,7 @@ Le client `Zenbase` regroupe les 6 piliers de votre backend au sein d'une interf
 | **Cloud Storage** | `zb.storage` | Téléversement `Uint8List` / texte (`uploadBytes`, `uploadText`), URLs publiques & téléchargement (`getPublicUrl`, `getDownloadUrl`), téléchargement binaire (`download`), suppression par lot (`deleteMany`) et suivi du quota (`getUsage`). |
 | **Serverless Functions** | `zb.functions` | Découverte (`list` avec `runtime` `'js'`/`'php'`) et invocation typée (`invoke<T>`) de vos Web Functions JavaScript (Node.js) et PHP serverless avec en-têtes personnalisés et métriques `duration_ms`. |
 | **Realtime (WebSocket & SSE)** | `zb.realtime` / `zb.collection(name).subscribe(...)` | Flux temps réel `Stream<ZenbaseRealtimeDbEvent>` sur vos collections (WebSocket multiplexé ou SSE), salons **Presence** (`track`, `untrack`, `presenceStream`) et **Broadcast** (`send`, `broadcastStream`, `broadcast`) avec reconnexion automatique. |
-| **Notifications Push** | `zb.push` | Service push 100 % souverain façon `FirebaseMessaging` : token appareil `zb_push_...` (`getToken`), topics (`subscribeToTopic`, `unsubscribeFromTopic`), flux live & Store & Forward hors-ligne (`startListening`, `onMessage`, `getPendingMessages`, `ack`), endpoint UnifiedPush et envoi serveur via `pushKey`. |
+| **Notifications Push** | `zb.push` | Service push 100 % souverain et autonome : token appareil `zb_push_...` (`getToken`), topics (`subscribeToTopic`, `unsubscribeFromTopic`), flux live & Store & Forward hors-ligne (`startListening`, `onMessage`, `getPendingMessages`, `ack`), endpoint UnifiedPush et envoi serveur via `pushKey`. |
 
 ---
 

@@ -66,7 +66,7 @@ Le client `Zenbase` regroupe les 6 piliers de votre backend au sein d'une interf
 | **Cloud Storage** | `zb.storage` | Téléversement (`File`, `Blob`, `Buffer`, `Uint8Array`), téléchargement binaire (`download`), URLs publiques/téléchargement (`getPublicUrl`, `getDownloadUrl`), suppression par lot (`deleteMany`) et suivi du quota (`getUsage`). |
 | **Serverless Functions** | `zb.functions` | Découverte (`list` avec `runtime: 'js' | 'php'`) et exécution à la demande (`invoke` avec en-têtes personnalisés) de vos Web Functions JavaScript (Node.js) et PHP isolées avec mesure du temps d'exécution. |
 | **Realtime (WebSocket & SSE)** | `zb.realtime` / `zb.collection(name).subscribe(...)` | Événements DB temps réel filtrés (WebSocket multiplexé ou SSE lecture seule), salons **Presence** (`track`, `untrack`, `onPresence`) et messages éphémères **Broadcast** (`send`, `onBroadcast`, `broadcast`) avec reconnexion automatique. |
-| **Notifications Push** | `zb.push` | Service push 100 % souverain façon FCM : enregistrement d'appareil (`getToken` Web Push VAPID ou WS/SSE), gestion des topics (`subscribeToTopic`, `unsubscribeFromTopic`), écoute live & rejeu hors-ligne Store & Forward (`onMessage`, `getPendingMessages`, `ack`) et envoi serveur via clé dédiée `pushKey` (`zb_push_key_...`). |
+| **Notifications Push** | `zb.push` | Service push 100 % souverain et autonome : enregistrement d'appareil (`getToken` Web Push VAPID ou WS/SSE), gestion des topics (`subscribeToTopic`, `unsubscribeFromTopic`), écoute live & rejeu hors-ligne Store & Forward (`onMessage`, `getPendingMessages`, `ack`) et envoi serveur via clé dédiée `pushKey` (`zb_push_key_...`). |
 
 ---
 

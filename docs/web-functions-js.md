@@ -14,12 +14,12 @@ Chaque fonction dispose d'un accès asynchrone sécurisé à la **base de donné
 Lorsqu'une Web Function JavaScript est invoquée via `/api/v1/functions/{name}/invoke`, depuis le Dashboard ou via MCP :
 
 1. **Résolution & statut** : vérifie que la fonction existe (`404` sinon) et est active (`is_active = true`, sinon `403`).
-2. **Double validation statique (Sandbox)** : le code est analysé côté Laravel **et** côté Node.js pour bloquer toute API système ou tentative d'évasion avant exécution.
-3. **Isolation du tenant** : Laravel connecte le fichier SQLite isolé de l'application et prépare `ZenbaseFunctionContext` en mémoire.
-4. **Exécution dans `node:worker_threads` + `node:vm`** : Laravel appelle `POST /internal/functions/start` (signé HMAC-SHA256) sur le serveur Node.js. Un `Worker` isolé (`env: {}`, limites mémoire V8, `vm.createContext` avec `codeGeneration: { strings: false, wasm: false }`) exécute votre gestionnaire.
+2. **Double validation statique (Sandbox)** : le code est analysé côté noyau Zenbase **et** côté Node.js pour bloquer toute API système ou tentative d'évasion avant exécution.
+3. **Isolation du tenant** : le noyau Zenbase connecte le fichier SQLite isolé de l'application et prépare `ZenbaseFunctionContext` en mémoire.
+4. **Exécution dans `node:worker_threads` + `node:vm`** : le noyau Zenbase appelle `POST /internal/functions/start` (signé HMAC-SHA256) sur le serveur Node.js. Un `Worker` isolé (`env: {}`, limites mémoire V8, `vm.createContext` avec `codeGeneration: { strings: false, wasm: false }`) exécute votre gestionnaire.
 5. **Pont RPC Suspend/Resume avec micro-batching** :
    - Les lectures synchrones (`context.env`, `context.auth`) et le chaînage de requêtes (`context.database.collection(...).where(...).limit(...)`, `context.http.withToken(...)`) n'effectuent **aucun aller-retour réseau**.
-   - Les appels asynchrones terminaux (`await`) déclenchés dans le même tick (notamment via `await Promise.all([...])`) sont regroupés en un seul `rpc_batch` que Laravel exécute directement sur `ZenbaseFunctionContext`, puis renvoie via `POST /internal/functions/resume`.
+   - Les appels asynchrones terminaux (`await`) déclenchés dans le même tick (notamment via `await Promise.all([...])`) sont regroupés en un seul `rpc_batch` exécuté directement sur `ZenbaseFunctionContext`, puis renvoyé via `POST /internal/functions/resume`.
 6. **Timeout strict & journalisation** : si la fonction dépasse le délai imparti (par défaut **5 secondes**), Node.js interrompt immédiatement le thread via `worker.terminate()` (HTTP `504`). La sortie `console.*`, le statut et la durée sont enregistrés dans l'historique (50 dernières exécutions).
 
 ---

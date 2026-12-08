@@ -17,7 +17,7 @@ L'architecture documentaire de Zenbase est organisée de manière décentralisé
 | **Web Functions (JavaScript / Node.js)** | `docs/web-functions-js.md` | [Guide Web Functions JS & Stubs `.d.ts`](./web-functions-js.md) — Runtime par défaut sur `node:worker_threads`, `export default async function`, `Promise.all`, référence `event` / `context`, sandbox V8 et autocomplétion `zenbase-functions.d.ts`. |
 | **Web Functions (PHP 8.5 Serverless)** | `docs/web-functions-php.md` | [Guide Web Functions PHP & Stubs `.php`](./web-functions-php.md) — Anatomie d'une closure PHP, référence `$event` / `$context`, sécurité du sandbox lexical et autocomplétion locale avec `zenbase-stubs.php`. |
 | **Serveur MCP (Agents IA)** | `docs/mcp-server.md` | [Guide du Serveur MCP](./mcp-server.md) — Connexion Streamable HTTP (`POST /mcp`) pour Cursor, Claude Code, VS Code et Antigravity, permissions granulaires, catalogue des tools, resources et prompts guidés. |
-| **Notifications Push (Zenbase Push)** | `docs/push-notifications.md` | [Guide complet Zenbase Push](./push-notifications.md) — Service push 100 % souverain façon FCM : clé serveur dédiée `zb_push_key_`, Web Push VAPID (`zenbase-sw.js`), Store & Forward WS/SSE, passerelle UnifiedPush et `$context->push`. |
+| **Notifications Push (Zenbase Push)** | `docs/push-notifications.md` | [Guide complet Zenbase Push](./push-notifications.md) — Service push 100 % souverain et autonome : clé serveur dédiée `zb_push_key_`, Web Push VAPID (`zenbase-sw.js`), Store & Forward WS/SSE, passerelle UnifiedPush et `$context->push`. |
 | **Optimisation d'Images (Storage)** | `docs/image-optimization.md` | [Guide Optimisation d'Images Serveur](./image-optimization.md) — Compression, redimensionnement (`w`/`h`), mise à l'échelle (`scale`), recadrage (`fit`), négociation WebP (`format=auto`), cache disque immutable, compression à l'upload et helpers SDK (JS/TS & Flutter). |
 
 ---
@@ -34,7 +34,7 @@ L'architecture documentaire de Zenbase est organisée de manière décentralisé
 
 ## 🔑 Concepts Communs à Tous les SDKs
 
-Peu importe le langage utilisé (JavaScript, TypeScript, Node.js, Dart ou Python), tous les SDKs Zenbase communiquent avec la passerelle universelle `/api/v1` du noyau Laravel et partagent les mêmes concepts fondamentaux :
+Peu importe le langage utilisé (JavaScript, TypeScript, Node.js, Dart ou Python), tous les SDKs Zenbase communiquent avec la passerelle universelle `/api/v1` du noyau Zenbase et partagent les mêmes concepts fondamentaux :
 
 ### 1. Les Types de Clés d'API
 Chaque application créée dans le **Dashboard Client** dispose de clés distinctes selon le contexte d'utilisation :
@@ -49,7 +49,7 @@ Chaque SDK expose une interface unifiée autour de 6 modules :
 3. **`storage`** : Gestionnaire de fichiers isolé par application (`upload`, `list`, `delete`) avec prise en charge des dossiers logiques.
 4. **`functions`** : Invocation des [**Web Functions JavaScript (Node.js)**](./web-functions-js.md) et [**Web Functions PHP**](./web-functions-php.md) exécutées dans le bac à sable isolé de l'application (avec stubs IDE `zenbase-functions.d.ts` et `zenbase-stubs.php`).
 5. **`realtime`** : Abonnements temps réel **WebSocket & SSE** (mutations DB filtrées, salons **Presence** et diffusion **Broadcast**) isolés par application.
-6. **`push`** : Service de [**Notifications Push 100 % Souverain**](./push-notifications.md) façon FCM (enregistrement d'appareil `zb_push_...`, Web Push VAPID, topics, Store & Forward hors-ligne, passerelle UnifiedPush et envoi serveur via `zb_push_key_...`).
+6. **`push`** : Service de [**Notifications Push 100 % Souverain**](./push-notifications.md) (enregistrement d'appareil `zb_push_...`, Web Push VAPID, topics, Store & Forward hors-ligne, passerelle UnifiedPush et envoi serveur via `zb_push_key_...`).
 
 ### 3. Format Standardisé des Réponses
 Toutes les méthodes des SDKs retournent une structure prévisible `{ data, error }` afin d'éviter les exceptions non gérées et de garantir un typage strict :

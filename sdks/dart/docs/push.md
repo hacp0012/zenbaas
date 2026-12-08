@@ -1,6 +1,6 @@
 # Notifications Push (`zb.push`)
 
-Le module `zb.push` du SDK `zenbase_sdk` (Dart & Flutter) reproduit l'ergonomie de `FirebaseMessaging` sans aucune dépendance à Google Firebase.
+Le module `zb.push` du SDK `zenbase_sdk` (Dart & Flutter) offre un service de notifications push **100 % souverain et autonome**, sans dépendance à un service tiers propriétaire.
 
 ## 1. Enregistrer l'appareil (`getToken`)
 

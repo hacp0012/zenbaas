@@ -3,7 +3,6 @@ import {
     Bell,
     Bot,
     CheckCircle2,
-    ChevronDown,
     Cloud,
     CloudUpload,
     Code2,
@@ -14,7 +13,6 @@ import {
     FolderOpen,
     Layers,
     LayoutDashboard,
-    Moon,
     MoreHorizontal,
     Network,
     Plus,
@@ -26,7 +24,6 @@ import {
     Settings,
     ShieldCheck,
     Star,
-    Sun,
     Terminal,
     Users,
     Webhook,
@@ -35,8 +32,8 @@ import {
 import { type KeyboardEvent, useRef, useState } from 'react';
 import '../../css/welcome/welcome.css';
 import AppLogoIcon from '@/components/app-logo-icon';
-import { useAppearance } from '@/hooks/use-appearance';
-import { dashboard, home, login, register } from '@/routes';
+import { PublicNavbar } from '@/components/public-navbar';
+import { contact, dashboard, home, login, pricing, register } from '@/routes';
 import type { Auth } from '@/types';
 
 type CapabilityTabId =
@@ -61,8 +58,6 @@ const CAPABILITY_TABS: ReadonlyArray<{
 export default function Welcome() {
     const { auth } = usePage<{ auth: Auth }>().props;
     const user = auth?.user;
-    const { resolvedAppearance, updateAppearance } = useAppearance();
-    const isDark = resolvedAppearance === 'dark';
 
     const [activeTab, setActiveTab] = useState<CapabilityTabId>('realtime');
     const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -107,7 +102,7 @@ export default function Welcome() {
                 <meta
                     head-key="description"
                     name="description"
-                    content="Zenbase est une plateforme Backend-as-a-Service (BaaS) multi-tenant propulsée par Laravel et SQLite JSON1 isolé : API NoSQL instantanées avec règles RLS, Realtime WebSocket & SSE, notifications Push souveraines, Authentification JWT & OTP, Web Functions PHP et Serveur MCP natif."
+                    content="Zenbase est une plateforme Backend-as-a-Service (BaaS) multi-tenant avec SQLite JSON1 isolé : API NoSQL instantanées avec règles RLS, Realtime WebSocket & SSE, notifications Push souveraines, Authentification JWT & OTP, Web Functions (PHP & Node.js / TypeScript) et Serveur MCP natif."
                 />
                 <meta
                     head-key="og:title"
@@ -117,7 +112,7 @@ export default function Welcome() {
                 <meta
                     head-key="og:description"
                     property="og:description"
-                    content="API NoSQL isolées par SQLite JSON1, Realtime WebSocket & SSE, Push souverain façon FCM, Auth JWT & OTP, Web Functions PHP et Serveur MCP natif."
+                    content="API NoSQL isolées par SQLite JSON1, Realtime WebSocket & SSE, notifications Push souveraines, Auth JWT & OTP, Web Functions (PHP & Node.js / TypeScript) et Serveur MCP natif."
                 />
                 <meta
                     head-key="twitter:title"
@@ -127,7 +122,7 @@ export default function Welcome() {
                 <meta
                     head-key="twitter:description"
                     name="twitter:description"
-                    content="API NoSQL isolées par SQLite JSON1, Realtime WebSocket & SSE, Push souverain façon FCM, Auth JWT & OTP, Web Functions PHP et Serveur MCP natif."
+                    content="API NoSQL isolées par SQLite JSON1, Realtime WebSocket & SSE, notifications Push souveraines, Auth JWT & OTP, Web Functions (PHP & Node.js / TypeScript) et Serveur MCP natif."
                 />
                 <link rel="preconnect" href="https://fonts.googleapis.com" />
                 <link
@@ -143,110 +138,7 @@ export default function Welcome() {
 
             <div className="zb-landing">
                 {/* Sticky Top Navigation Bar */}
-                <header className="zb-header">
-                    <div className="zb-container-5xl zb-header__bar">
-                        <Link
-                            href={home()}
-                            className="zb-brand"
-                            aria-label="Zenbase, accueil"
-                        >
-                            <span className="zb-brand__mark" aria-hidden="true">
-                                <AppLogoIcon />
-                            </span>
-                            <span className="zb-title-md zb-brand__name">
-                                Zenbase
-                            </span>
-                        </Link>
-
-                        <nav
-                            aria-label="Navigation principale"
-                            className="zb-nav"
-                        >
-                            <a
-                                href="#features"
-                                className="zb-nav__link zb-label-md"
-                            >
-                                Produits
-                            </a>
-                            <a
-                                href="#workspace"
-                                className="zb-nav__link zb-label-md"
-                            >
-                                <span>Solutions</span>
-                                <ChevronDown size={14} aria-hidden="true" />
-                            </a>
-                            <a
-                                href="#functions"
-                                className="zb-nav__link zb-label-md"
-                            >
-                                <span>Realtime &amp; Push</span>
-                                <span
-                                    role="status"
-                                    className="zb-badge--brand-pill zb-label-sm"
-                                >
-                                    NEW
-                                </span>
-                            </a>
-                            <a
-                                href="#bento"
-                                className="zb-nav__link zb-label-md"
-                            >
-                                Modules
-                            </a>
-                            <Link
-                                href="/docs"
-                                className="zb-nav__link zb-label-md"
-                            >
-                                Docs
-                            </Link>
-                        </nav>
-
-                        <div className="zb-header__actions">
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    updateAppearance(isDark ? 'light' : 'dark')
-                                }
-                                aria-label={
-                                    isDark
-                                        ? 'Passer en mode clair'
-                                        : 'Passer en mode sombre'
-                                }
-                                className="zb-theme-toggle"
-                            >
-                                {isDark ? (
-                                    <Sun size={16} aria-hidden="true" />
-                                ) : (
-                                    <Moon size={16} aria-hidden="true" />
-                                )}
-                            </button>
-
-                            {user ? (
-                                <Link
-                                    href={primaryCtaHref}
-                                    className="zb-btn-nav-primary zb-label-md"
-                                >
-                                    {primaryCtaLabel}
-                                </Link>
-                            ) : (
-                                <>
-                                    <Link
-                                        href={login()}
-                                        className="zb-btn-nav-secondary zb-label-md"
-                                    >
-                                        Connexion
-                                    </Link>
-                                    <Link
-                                        href={register()}
-                                        className="zb-btn-nav-primary zb-label-md"
-                                    >
-                                        Créer un compte
-                                    </Link>
-                                </>
-                            )}
-                        </div>
-                    </div>
-                </header>
+                <PublicNavbar activePage="home" />
 
                 <main className="zb-main">
                     {/* Section 1: Hero with Animated Orbital Integration Rings & Floating Activity Stack */}
@@ -335,9 +227,9 @@ export default function Welcome() {
                             <p className="zb-body-lg zb-hero__subtitle zb-anim-rise zb-anim-delay-2">
                                 Base NoSQL SQLite isolée, Realtime WebSocket
                                 &amp; SSE, notifications Push 100 % souveraines,
-                                Auth OTP, Web Functions PHP et serveur MCP :
-                                toute votre infrastructure prête dès le premier
-                                clic.
+                                Auth OTP, Web Functions (PHP &amp; Node.js /
+                                TypeScript) et serveur MCP : toute votre
+                                infrastructure prête dès le premier clic.
                             </p>
 
                             <div className="zb-cta-row zb-hero__cta zb-anim-rise zb-anim-delay-3">
@@ -399,7 +291,8 @@ export default function Welcome() {
                                             </p>
                                             <p className="zb-label-sm zb-muted zb-tabular">
                                                 POST /api/v1/push/send · VAPID
-                                                &amp; UnifiedPush · 0 Firebase
+                                                &amp; UnifiedPush · 100 %
+                                                souverain
                                             </p>
                                         </div>
                                         <span className="zb-badge zb-badge--pill zb-badge--indigo zb-label-sm">
@@ -430,8 +323,8 @@ export default function Welcome() {
                     <section className="zb-trusted">
                         <div className="zb-container-5xl">
                             <p className="zb-body-sm zb-trusted__label">
-                                Conçu pour les équipes Laravel, TypeScript,
-                                Mobile et Agents IA
+                                Conçu pour les équipes Web, TypeScript, Mobile
+                                et Agents IA
                             </p>
                             <div className="zb-trusted__logos">
                                 <span className="zb-trusted__logo">
@@ -453,7 +346,7 @@ export default function Welcome() {
                                     MCP SERVER
                                 </span>
                                 <span className="zb-trusted__logo zb-trusted__logo--italic">
-                                    PHP 8.5
+                                    Node.js / TS &amp; PHP
                                 </span>
                                 <span className="zb-trusted__logo">
                                     Web Functions
@@ -512,7 +405,8 @@ export default function Welcome() {
                                         Synchronisez vos clients en temps réel
                                         (WebSocket, SSE, présence) et envoyez
                                         des notifications Push autonomes (VAPID
-                                        &amp; UnifiedPush) sans Firebase.
+                                        &amp; UnifiedPush) sans dépendance
+                                        tierce.
                                     </p>
                                 </div>
 
@@ -524,12 +418,13 @@ export default function Welcome() {
                                         />
                                     </div>
                                     <h3 className="zb-title-md zb-feature-cell__title">
-                                        SQLite isolé &amp; Web Functions PHP
+                                        SQLite isolé &amp; Web Functions
                                     </h3>
                                     <p className="zb-body-sm zb-feature-cell__desc">
                                         Chaque application dispose de son
-                                        fichier SQLite JSON1 dédié et de
-                                        fonctions PHP 8.5 exécutées en sandbox.
+                                        fichier SQLite JSON1 dédié et de Web
+                                        Functions exécutées en sandbox (PHP et
+                                        Node.js / TypeScript).
                                     </p>
                                 </div>
 
@@ -559,9 +454,10 @@ export default function Welcome() {
                                     Votre espace backend tout-en-un
                                 </h2>
                                 <p className="zb-body-md zb-section-head__desc">
-                                    Déployez vos fonctions PHP, gérez vos
-                                    schémas NoSQL et inspectez les logs en
-                                    direct dans une console unifiée.
+                                    Déployez vos fonctions PHP et Node.js /
+                                    TypeScript, gérez vos schémas NoSQL et
+                                    inspectez les logs en direct dans une
+                                    console unifiée.
                                 </p>
                             </div>
 
@@ -592,8 +488,11 @@ export default function Welcome() {
                                                 isolés par application…
                                             </p>
                                             <div className="zb-row-gap-sm">
+                                                <span className="zb-badge zb-badge--indigo zb-label-sm">
+                                                    Node.js / TS
+                                                </span>
                                                 <span className="zb-badge zb-badge--rose zb-label-sm">
-                                                    PHP 8.5
+                                                    PHP
                                                 </span>
                                                 <span className="zb-badge zb-badge--emerald zb-label-sm">
                                                     Actif
@@ -722,8 +621,9 @@ export default function Welcome() {
                                 <p className="zb-body-md zb-section-head__desc">
                                     Synchronisez vos applications en direct,
                                     envoyez des notifications Push sans
-                                    dépendance tierce et déployez vos fonctions
-                                    PHP depuis une seule console.
+                                    dépendance tierce et déployez vos Web
+                                    Functions (PHP &amp; Node.js / TypeScript)
+                                    depuis une seule console.
                                 </p>
                             </div>
 
@@ -883,20 +783,20 @@ export default function Welcome() {
                                             Nouveauté majeure
                                         </span>
                                         <span className="zb-badge zb-badge--pill zb-badge--neutral zb-label-sm">
-                                            100 % Souverain · 0 Firebase
+                                            100 % Souverain · Autonome
                                         </span>
                                     </div>
                                     <h3 className="zb-headline-sm">
-                                        Notifications Push autonomes façon FCM
-                                        pour Web, Android et Flutter
+                                        Notifications Push souveraines pour Web,
+                                        Android et Flutter
                                     </h3>
                                     <p className="zb-body-md zb-tab-panel__desc">
                                         Enregistrez vos appareils, gérez vos
                                         topics et envoyez des notifications via
                                         Web Push (VAPID), UnifiedPush et file
                                         Store-and-Forward avec accusés de
-                                        réception — sans aucun compte Google ou
-                                        Firebase.
+                                        réception — sans aucun service tiers
+                                        propriétaire.
                                     </p>
                                     <div className="zb-cta-row zb-cta-row--left">
                                         <Link
@@ -965,15 +865,28 @@ export default function Welcome() {
                                 className="zb-tab-panel"
                             >
                                 <div className="zb-tab-panel__copy">
+                                    <div
+                                        className="zb-row-gap-sm"
+                                        style={{ marginBottom: '10px' }}
+                                    >
+                                        <span className="zb-badge zb-badge--pill zb-badge--indigo zb-label-sm">
+                                            Node.js / TypeScript
+                                        </span>
+                                        <span className="zb-badge zb-badge--pill zb-badge--rose zb-label-sm">
+                                            PHP
+                                        </span>
+                                    </div>
                                     <h3 className="zb-headline-sm">
-                                        Écrivez vos fonctions PHP, invoquez-les
-                                        via SDK
+                                        Écrivez vos Web Functions en Node.js /
+                                        TypeScript ou PHP, invoquez-les via SDK
                                     </h3>
                                     <p className="zb-body-md zb-tab-panel__desc">
-                                        Découpez votre logique serveur en
-                                        fonctions PHP validées dans un sandbox,
-                                        avec variables .env isolées et stubs IDE
-                                        téléchargeables.
+                                        Exécutez votre logique serveur sur le
+                                        runtime de votre choix —{' '}
+                                        <strong>Node.js / TypeScript</strong> ou{' '}
+                                        <strong>PHP</strong> — dans un sandbox
+                                        isolé avec variables .env dédiées et
+                                        stubs IDE téléchargeables.
                                     </p>
                                     <div className="zb-cta-row zb-cta-row--left">
                                         <Link
@@ -1013,11 +926,12 @@ export default function Welcome() {
                                                     <p className="zb-body-sm">
                                                         Exécution de{' '}
                                                         <span className="zb-code-sm">
-                                                            send-welcome.php
+                                                            send-welcome.js
                                                         </span>
                                                     </p>
                                                     <p className="zb-label-sm zb-muted">
-                                                        API v1 · Sandbox validé
+                                                        Node.js / TS &amp; PHP ·
+                                                        Sandbox validé
                                                     </p>
                                                     <div className="zb-code-pill zb-code-sm">
                                                         200 OK · 14ms · JSON
@@ -1182,7 +1096,7 @@ export default function Welcome() {
                         <div className="zb-container-5xl">
                             <div className="zb-section-head">
                                 <h2 className="zb-headline-lg zb-section-head__title">
-                                    Créez vos APIs et livrez vos fonctions PHP
+                                    Créez vos APIs et livrez vos Web Functions
                                     sans friction
                                 </h2>
                                 <p className="zb-body-md zb-section-head__desc">
@@ -1359,9 +1273,10 @@ export default function Welcome() {
                                             </h3>
                                         </div>
                                         <p className="zb-body-sm zb-muted">
-                                            Écrivez ou importez un script PHP
-                                            depuis la console et obtenez un
-                                            endpoint HTTPS prêt immédiatement.
+                                            Écrivez ou importez un script
+                                            Node.js / TypeScript ou PHP depuis
+                                            la console et obtenez un endpoint
+                                            HTTPS prêt immédiatement.
                                         </p>
                                     </div>
                                 </article>
@@ -1438,8 +1353,8 @@ export default function Welcome() {
                                         style={{ maxWidth: '320px' }}
                                     >
                                         Une architecture Core + Tenants isolés
-                                        pensée pour les développeurs Laravel et
-                                        JavaScript.
+                                        pensée pour les développeurs PHP,
+                                        Node.js / TypeScript et Mobile.
                                     </p>
                                 </div>
                             </div>
@@ -1483,12 +1398,14 @@ export default function Welcome() {
                                             className="zb-title-md"
                                             style={{ marginBottom: '4px' }}
                                         >
-                                            Web Functions PHP Serverless
+                                            Web Functions PHP &amp; Node.js /
+                                            TypeScript
                                         </h3>
                                         <p className="zb-body-sm zb-muted">
-                                            Exécutez des endpoints PHP 8.5
-                                            isolés avec injection de variables
-                                            .env et accès direct à votre tenant.
+                                            Exécutez des endpoints serverless en
+                                            PHP ou Node.js / TypeScript isolés
+                                            avec injection de variables .env et
+                                            accès direct à votre tenant.
                                         </p>
                                     </div>
                                 </div>
@@ -1535,9 +1452,10 @@ export default function Welcome() {
                                     className="zb-body-md zb-section-head__desc"
                                     style={{ marginBottom: '24px' }}
                                 >
-                                    Organisez vos Web Functions PHP, explorez
-                                    vos collections SQLite et suivez vos logs
-                                    depuis la console Zenbase.
+                                    Organisez vos Web Functions (PHP &amp;
+                                    Node.js / TypeScript), explorez vos
+                                    collections SQLite et suivez vos logs depuis
+                                    la console Zenbase.
                                 </p>
                                 <div className="zb-cta-row">
                                     <Link
@@ -1658,9 +1576,9 @@ export default function Welcome() {
                                                 Web Functions — Actives
                                             </p>
                                             <p className="zb-body-sm zb-muted">
-                                                Endpoints PHP 8.5 isolés et
-                                                prêts à l’invocation via API v1
-                                                ou MCP
+                                                Endpoints PHP et Node.js /
+                                                TypeScript isolés et prêts à
+                                                l’invocation via API v1 ou MCP
                                             </p>
                                         </div>
 
@@ -1683,7 +1601,7 @@ export default function Welcome() {
                                                             marginBottom: '4px',
                                                         }}
                                                     >
-                                                        stripe-checkout.php
+                                                        stripe-checkout.js
                                                     </p>
                                                     <p
                                                         className="zb-body-sm zb-muted"
@@ -1696,8 +1614,8 @@ export default function Welcome() {
                                                         la session.
                                                     </p>
                                                     <div className="zb-row-gap-sm">
-                                                        <span className="zb-badge zb-badge--rose zb-label-sm">
-                                                            PHP 8.5
+                                                        <span className="zb-badge zb-badge--indigo zb-label-sm">
+                                                            Node.js / TS
                                                         </span>
                                                         <span className="zb-badge zb-badge--neutral zb-label-sm zb-tabular">
                                                             12ms
@@ -1853,6 +1771,18 @@ export default function Welcome() {
                         </Link>
 
                         <div className="zb-footer__links">
+                            <Link
+                                href={pricing()}
+                                className="zb-footer__link zb-label-md"
+                            >
+                                Tarifs
+                            </Link>
+                            <Link
+                                href={contact()}
+                                className="zb-footer__link zb-label-md"
+                            >
+                                Contact
+                            </Link>
                             <Link
                                 href={user ? dashboard() : login()}
                                 className="zb-footer__link zb-label-md"

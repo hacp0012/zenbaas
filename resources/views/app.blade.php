@@ -1,6 +1,6 @@
 @php
     $seoTitle = 'Zenbase — Votre backend complet, prêt en quelques secondes';
-    $seoDescription = 'Zenbase est une plateforme Backend-as-a-Service (BaaS) multi-tenant propulsée par Laravel et SQLite JSON1 isolé : API NoSQL instantanées, Authentification JWT & OTP, stockage de fichiers, Web Functions PHP serverless et Serveur MCP natif.';
+    $seoDescription = 'Zenbase est une plateforme Backend-as-a-Service (BaaS) multi-tenant avec SQLite JSON1 isolé : API NoSQL instantanées, Authentification JWT & OTP, stockage de fichiers, Web Functions serverless (PHP & Node.js / TypeScript) et Serveur MCP natif.';
     $seoUrl = url()->current();
     $seoImage = asset('og-image.png');
     $initialThemeColor = ($appearance ?? 'system') === 'dark' ? '#040506' : '#059669';
@@ -14,7 +14,7 @@
         {{-- Primary SEO Meta Tags --}}
         <meta name="application-name" content="Zenbase">
         <meta name="description" content="{{ $seoDescription }}">
-        <meta name="keywords" content="Zenbase, BaaS, Backend as a Service, Laravel, SQLite JSON1, API NoSQL, Authentification OTP, JWT, Web Functions PHP, Serveur MCP, multi-tenant">
+        <meta name="keywords" content="Zenbase, BaaS, Backend as a Service, SQLite JSON1, API NoSQL, Authentification OTP, JWT, Web Functions PHP, Node.js, TypeScript, Serveur MCP, multi-tenant">
         <meta name="author" content="Zenbase">
         <meta name="robots" content="index, follow">
         <meta name="theme-color" content="{{ $initialThemeColor }}">

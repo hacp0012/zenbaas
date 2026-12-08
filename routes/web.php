@@ -21,12 +21,18 @@ use App\Http\Controllers\Dashboard\ClientSupportController;
 use App\Http\Controllers\Dashboard\DashboardRealtimeController;
 use App\Http\Controllers\DocsController;
 use App\Http\Controllers\Mcp\McpOAuthController;
+use App\Http\Controllers\PublicPagesController;
 use App\Models\PlatformSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::inertia('/', 'welcome')->name('home');
+Route::get('/pricing', [PublicPagesController::class, 'pricing'])->name('pricing');
+Route::get('/contact', [PublicPagesController::class, 'contact'])->name('contact');
+Route::post('/contact', [PublicPagesController::class, 'sendContact'])
+    ->middleware('throttle:10,1')
+    ->name('contact.send');
 Route::get('/docs', [DocsController::class, 'show'])->name('docs');
 Route::get('/docs/quick-start', [DocsController::class, 'quickStart'])->name('docs.quick_start');
 Route::get('/storage/files/{file}/{filename?}', [AppStorageController::class, 'serve'])->name('storage.files.serve');
