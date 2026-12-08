@@ -31,3 +31,11 @@ Genere la cle granilaire et mets la dans `.npmrc'
 # Pour publier sur le depot NPM
 npm publish --access public
 ```
+
+```bash
+# Pour verifier si tout est OK dans le package
+dart pub publish --dry-run
+
+# Pour publier sur pud.dev
+dart pub publish
+```
