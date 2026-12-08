@@ -5,7 +5,7 @@ Les **Web Functions JavaScript** (`runtime: "js"`, sélectionnées **par défaut
 Chaque fonction dispose d'un accès asynchrone sécurisé à la **base de données NoSQL SQLite**, au **stockage de fichiers**, au **contexte d'authentification utilisateur**, aux **variables d'environnement secrètes**, aux **e-mails transactionnels**, au **client HTTPS anti-SSRF**, à **Zenbase Realtime** et à **Zenbase Push**.
 
 > Vous maintenez ou préférez une fonction PHP ? Consultez le guide dédié [Web Functions PHP (PHP 8.5 Serverless)](./web-functions-php.md).
-> Pour invoquer vos fonctions depuis vos frontends ou backends, consultez le guide [Web Functions du SDK JS/TS](../sdks/js-ts/docs/functions.md) ou du [SDK Dart/Flutter](../sdks/dart/docs/functions.md).
+> Pour invoquer vos fonctions depuis vos frontends ou backends, consultez le guide [Web Functions du SDK JS/TS](../sdks/js-ts/docs/functions.md) ou du [SDK Dart/Flutter](../sdks/dart/doc/functions.md).
 
 ---
 

@@ -26,6 +26,7 @@ class DocsController extends Controller
         'sdks/js-ts.md' => 'sdks/js-ts/docs/getting-started.md',
         'sdks/js-ts/docs/usage.md' => 'sdks/js-ts/docs/getting-started.md',
         'sdks/nodejs-reference.md' => 'sdks/js-ts/docs/reference.md',
+        'sdks/dart.md' => 'sdks/dart/doc/getting-started.md',
         'docs/sdks/js-ts.md' => 'sdks/js-ts/docs/getting-started.md',
         'docs/sdks/nodejs-reference.md' => 'sdks/js-ts/docs/reference.md',
     ];
@@ -51,7 +52,7 @@ class DocsController extends Controller
 
         $requestedDoc = $request->string('doc', 'docs/README.md')->toString();
         $normalizedRequested = ltrim(str_replace(['\\', '..'], ['/', ''], $requestedDoc), '/');
-        $resolvedRequested = self::LEGACY_PATH_MAP[$normalizedRequested] ?? $normalizedRequested;
+        $resolvedRequested = $this->resolveLegacyPath($normalizedRequested);
 
         $currentDocument = collect($documents)->firstWhere('path', $resolvedRequested)
             ?? collect($documents)->firstWhere('path', 'docs/README.md')
@@ -372,7 +373,7 @@ class DocsController extends Controller
                     $resolved = $this->normalizeRelativePath($combined);
                 }
 
-                $resolved = self::LEGACY_PATH_MAP[$resolved] ?? $resolved;
+                $resolved = $this->resolveLegacyPath($resolved);
 
                 return "[{$label}](/docs?doc=".urlencode($resolved).')';
             },
@@ -401,5 +402,21 @@ class DocsController extends Controller
         }
 
         return implode('/', $normalized);
+    }
+
+    /**
+     * Resolve legacy documentation paths (including `sdks/dart/docs/*` -> `sdks/dart/doc/*`) to their canonical path.
+     */
+    private function resolveLegacyPath(string $path): string
+    {
+        if (isset(self::LEGACY_PATH_MAP[$path])) {
+            return self::LEGACY_PATH_MAP[$path];
+        }
+
+        if (str_starts_with($path, 'sdks/dart/docs/')) {
+            return 'sdks/dart/doc/'.substr($path, strlen('sdks/dart/docs/'));
+        }
+
+        return $path;
     }
 }

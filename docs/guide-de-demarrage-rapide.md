@@ -100,7 +100,7 @@ final zb = Zenbase(
 );
 ```
 
-> Consultez les guides détaillés : [SDK JS/TS](../sdks/js-ts/docs/getting-started.md) · [SDK Dart/Flutter](../sdks/dart/docs/getting-started.md).
+> Consultez les guides détaillés : [SDK JS/TS](../sdks/js-ts/docs/getting-started.md) · [SDK Dart/Flutter](../sdks/dart/doc/getting-started.md).
 
 ---
 

@@ -155,10 +155,10 @@ await serverClient.push.send(
 
 ## Explorer la Documentation du SDK
 
-1. **[Démarrage & Initialisation](./docs/getting-started.md)** : installation, configuration Flutter vs Dart serveur, gestion `ZenbaseResponse<T>` et persistance de session.
-2. **[Base de données NoSQL](./docs/database.md)** : CRUD JSON1, filtres, pagination, schémas et champs binaires `ZenbaseBlob`.
-3. **[Authentification](./docs/auth.md)** : Email/Mot de passe, OTP, `StreamBuilder` et `ZenbaseTokenStorage` (`flutter_secure_storage` / `shared_preferences`).
-4. **[Stockage de fichiers](./docs/storage.md)** : uploads `Uint8List` multiplateformes (Mobile + Web), téléchargement, URLs et quotas.
-5. **[Web Functions PHP](./docs/functions.md)** : découverte et invocation typée des fonctions serverless PHP.
-6. **[Notifications Push](./docs/push.md)** : enregistrement d'appareil (`getToken`), topics, écoute live & Store & Forward (`startListening`, `onMessage`), UnifiedPush et envoi serveur via `pushKey`.
-7. **[Référence API](./docs/reference.md)** : catalogue complet des classes, méthodes, enums et modèles exportés par `zenbase_sdk`.
+1. **[Démarrage & Initialisation](./doc/getting-started.md)** : installation, configuration Flutter vs Dart serveur, gestion `ZenbaseResponse<T>` et persistance de session.
+2. **[Base de données NoSQL](./doc/database.md)** : CRUD JSON1, filtres, pagination, schémas et champs binaires `ZenbaseBlob`.
+3. **[Authentification](./doc/auth.md)** : Email/Mot de passe, OTP, `StreamBuilder` et `ZenbaseTokenStorage` (`flutter_secure_storage` / `shared_preferences`).
+4. **[Stockage de fichiers](./doc/storage.md)** : uploads `Uint8List` multiplateformes (Mobile + Web), téléchargement, URLs et quotas.
+5. **[Web Functions PHP](./doc/functions.md)** : découverte et invocation typée des fonctions serverless PHP.
+6. **[Notifications Push](./doc/push.md)** : enregistrement d'appareil (`getToken`), topics, écoute live & Store & Forward (`startListening`, `onMessage`), UnifiedPush et envoi serveur via `pushKey`.
+7. **[Référence API](./doc/reference.md)** : catalogue complet des classes, méthodes, enums et modèles exportés par `zenbase_sdk`.

@@ -45,7 +45,7 @@ Zenbase separates platform metadata from per-app tenant data:
 
 - Domain modules live under `app/Modules/{Auth,Database,Functions,Storage}/`.
 - Shared core services live under `app/Services/` and are registered in `app/Providers/ZenbaseServiceProvider.php`.
-- `DocsController` auto-discovers ALL `.md` files under `docs/` (excluding `docs/sdks/`) and `sdks/<slug>/docs/` for `/docs`. Do NOT place non-documentation Markdown (such as `SKILL.md` templates) inside `docs/`; place distributable assets under `resources/` (e.g., `resources/stubs/`, `resources/skills/`).
+- `DocsController` auto-discovers ALL `.md` files under `docs/` (excluding `docs/sdks/`) and `sdks/<slug>/{docs,doc}/` for `/docs`. Do NOT place non-documentation Markdown (such as `SKILL.md` templates) inside `docs/`; place distributable assets under `resources/` (e.g., `resources/stubs/`, `resources/skills/`).
 - Dashboard Inertia pages live in `resources/js/pages/{admin,client,docs,settings}/` and use Wayfinder actions from `@/actions/` and `@/routes/`.
 
 ## 4. Required Verification Commands

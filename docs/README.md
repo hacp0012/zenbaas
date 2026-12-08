@@ -27,7 +27,7 @@ L'architecture documentaire de Zenbase est organisée de manière décentralisé
 | Langage / Plateforme | Package | Emplacement Monorepo | Statut | Documentation |
 | :--- | :--- | :--- | :--- | :--- |
 | **Node.js & Web (JS / TS)** | `@hacp0012/zenbase-sdk` | `sdks/js-ts/` | ✅ Disponible | [Présentation](sdks/js-ts/README.md) · [Démarrage](sdks/js-ts/docs/getting-started.md) · [Base de données](sdks/js-ts/docs/database.md) · [Auth](sdks/js-ts/docs/auth.md) · [Stockage](sdks/js-ts/docs/storage.md) · [Functions](sdks/js-ts/docs/functions.md) · [Push](sdks/js-ts/docs/push.md) · [Référence API](sdks/js-ts/docs/reference.md) |
-| **Dart / Flutter** (Mobile, Desktop, Web & CLI) | `zenbase_sdk` | `sdks/dart/` | ✅ Disponible | [Présentation](sdks/dart/README.md) · [Démarrage](sdks/dart/docs/getting-started.md) · [Base de données](sdks/dart/docs/database.md) · [Auth](sdks/dart/docs/auth.md) · [Stockage](sdks/dart/docs/storage.md) · [Functions](sdks/dart/docs/functions.md) · [Push](sdks/dart/docs/push.md) · [Référence API](sdks/dart/docs/reference.md) |
+| **Dart / Flutter** (Mobile, Desktop, Web & CLI) | `zenbase_sdk` | `sdks/dart/` | ✅ Disponible | [Présentation](sdks/dart/README.md) · [Démarrage](sdks/dart/doc/getting-started.md) · [Base de données](sdks/dart/doc/database.md) · [Auth](sdks/dart/doc/auth.md) · [Stockage](sdks/dart/doc/storage.md) · [Functions](sdks/dart/doc/functions.md) · [Push](sdks/dart/doc/push.md) · [Référence API](sdks/dart/doc/reference.md) |
 | **Python** (Scripts, IA & Backends) | `zenbase-py` | `sdks/python/` | 🚧 Prévu | *À venir* |
 
 ---

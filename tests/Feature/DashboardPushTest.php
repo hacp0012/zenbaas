@@ -241,7 +241,12 @@ test('admin can configure global default Realtime and Push settings inherited by
     ]);
 
     $this->get('/docs?doc=docs/push-notifications.md')->assertOk();
-    $this->get('/docs?doc=sdks/dart/docs/push.md')->assertOk();
+    $this->get('/docs?doc=sdks/dart/doc/push.md')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('currentDoc.path', 'sdks/dart/doc/push.md'));
+    $this->get('/docs?doc=sdks/dart/docs/push.md')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('currentDoc.path', 'sdks/dart/doc/push.md'));
     $this->get('/docs?doc=sdks/js-ts/docs/push.md')->assertOk();
 
     app(TenantManagerService::class)->deleteDatabase($newApp);

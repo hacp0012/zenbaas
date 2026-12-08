@@ -57,7 +57,7 @@ Le script utilise une **copie par liste blanche** suivie d'un **audit de sécuri
 
 ### Toujours INCLUS
 
-- `app/`, `bootstrap/` _(hors `cache/` et `ssr/`)_, `config/`, `database/migrations/` _(+ `seeders/`, `factories/`)_, `docs/`, `sdks/*/README.md` et `sdks/*/docs/` _(documentation des SDKs uniquement)_, `public/` _(dont `public/build/`, hors `.htaccess`)_, `resources/`, `routes/`
+- `app/`, `bootstrap/` _(hors `cache/` et `ssr/`)_, `config/`, `database/migrations/` _(+ `seeders/`, `factories/`)_, `docs/`, `sdks/*/README.md` et `sdks/*/docs/` / `sdks/*/doc/` _(documentation des SDKs uniquement)_, `public/` _(dont `public/build/`, hors `.htaccess`)_, `resources/`, `routes/`
 - `artisan`, `composer.json`, `composer.lock`, `package.json`, `package-lock.json`, `.env.example`
 
 ---
