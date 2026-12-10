@@ -4,6 +4,8 @@ namespace App\Http\Middleware;
 
 use App\Models\App;
 use App\Modules\Auth\Actions\AuthManager;
+use App\Services\AppGatewayCacheService;
+use App\Services\RedisWriteBufferService;
 use App\Services\TenantManagerService;
 use Closure;
 use Illuminate\Http\Request;
@@ -14,6 +16,8 @@ class VerifyApiKey
     public function __construct(
         public TenantManagerService $tenantManager,
         public AuthManager $authManager,
+        public AppGatewayCacheService $gatewayCache,
+        public RedisWriteBufferService $writeBuffer,
     ) {}
 
     /**
@@ -36,11 +40,11 @@ class VerifyApiKey
         $app = $request->attributes->get('current_app');
 
         if (! $app instanceof App || ($app->public_key !== $apiKey && $app->secret_key !== $apiKey)) {
-            $app = App::query()
-                ->with('user')
-                ->where('public_key', $apiKey)
-                ->orWhere('secret_key', $apiKey)
-                ->first();
+            $resolved = $this->gatewayCache->resolveByApiKey($apiKey);
+            $app = $resolved['app'] ?? null;
+            if ($resolved !== null) {
+                $request->attributes->set('current_app_cors_origins', $resolved['cors_origins']);
+            }
         } else {
             $app->loadMissing('user');
         }
@@ -64,7 +68,7 @@ class VerifyApiKey
             ], 403);
         }
 
-        $app->increment('api_calls_count');
+        $this->writeBuffer->recordApiCall($app);
 
         $this->tenantManager->connect($app);
 

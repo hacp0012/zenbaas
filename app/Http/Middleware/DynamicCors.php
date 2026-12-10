@@ -3,12 +3,17 @@
 namespace App\Http\Middleware;
 
 use App\Models\App;
+use App\Services\AppGatewayCacheService;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class DynamicCors
 {
+    public function __construct(
+        public AppGatewayCacheService $gatewayCache,
+    ) {}
+
     /**
      * Handle an incoming SDK API request and apply dynamic per-application CORS headers.
      *
@@ -31,7 +36,10 @@ class DynamicCors
         $isSecretKey = $apiKey !== null && str_starts_with($apiKey, 'zb_sec_');
 
         if ($app && ! $isSecretKey) {
-            $allowedOrigins = $app->corsOrigins()->pluck('origin')->all();
+            $cachedOrigins = $request->attributes->get('current_app_cors_origins');
+            $allowedOrigins = is_array($cachedOrigins)
+                ? $cachedOrigins
+                : $this->gatewayCache->getCorsOrigins($app);
 
             if (count($allowedOrigins) > 0 && ! in_array('*', $allowedOrigins, true) && ! in_array($origin, $allowedOrigins, true)) {
                 return response()->json([
@@ -71,16 +79,16 @@ class DynamicCors
             return null;
         }
 
-        $app = App::query()
-            ->where('public_key', $apiKey)
-            ->orWhere('secret_key', $apiKey)
-            ->first();
+        $resolved = $this->gatewayCache->resolveByApiKey($apiKey);
 
-        if ($app) {
-            $request->attributes->set('current_app', $app);
+        if ($resolved !== null) {
+            $request->attributes->set('current_app', $resolved['app']);
+            $request->attributes->set('current_app_cors_origins', $resolved['cors_origins']);
+
+            return $resolved['app'];
         }
 
-        return $app;
+        return null;
     }
 
     /**

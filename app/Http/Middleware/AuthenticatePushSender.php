@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\App;
+use App\Services\AppGatewayCacheService;
+use App\Services\RedisWriteBufferService;
 use App\Services\TenantManagerService;
 use Closure;
 use Illuminate\Http\Request;
@@ -12,6 +14,8 @@ class AuthenticatePushSender
 {
     public function __construct(
         public TenantManagerService $tenantManager,
+        public AppGatewayCacheService $gatewayCache,
+        public RedisWriteBufferService $writeBuffer,
     ) {}
 
     /**
@@ -29,21 +33,13 @@ class AuthenticatePushSender
         $senderRole = null;
 
         if ($pushKey !== null) {
-            $app = App::query()
-                ->with('user')
-                ->where('push_key', $pushKey)
-                ->first();
+            $resolved = $this->gatewayCache->resolveByPushKey($pushKey);
+            $app = $resolved['app'] ?? null;
             $senderRole = 'push_key';
         } elseif ($apiKey !== null) {
-            $app = App::query()
-                ->with('user')
-                ->where('public_key', $apiKey)
-                ->orWhere('secret_key', $apiKey)
-                ->first();
-
-            if ($app) {
-                $senderRole = $app->secret_key === $apiKey ? 'secret' : 'public';
-            }
+            $resolved = $this->gatewayCache->resolveByApiKey($apiKey);
+            $app = $resolved['app'] ?? null;
+            $senderRole = $resolved['role'] ?? null;
         } else {
             return response()->json([
                 'data' => null,
@@ -91,7 +87,7 @@ class AuthenticatePushSender
         $request->attributes->set('current_app', $app);
         $request->attributes->set('api_key_role', $senderRole);
 
-        $app->increment('api_calls_count');
+        $this->writeBuffer->recordApiCall($app);
         $this->tenantManager->connect($app);
 
         return $next($request);

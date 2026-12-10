@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Modules\Functions\Models\AppFunction;
+use App\Services\AppGatewayCacheService;
 use Database\Factories\AppFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -91,6 +92,18 @@ class App extends Model
             if (empty($app->push_key)) {
                 $app->push_key = self::generatePushKey();
             }
+        });
+
+        static::updating(function (App $app): void {
+            app(AppGatewayCacheService::class)->forgetApp($app);
+        });
+
+        static::saved(function (App $app): void {
+            app(AppGatewayCacheService::class)->forgetApp($app);
+        });
+
+        static::deleted(function (App $app): void {
+            app(AppGatewayCacheService::class)->forgetApp($app);
         });
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AppGatewayCacheService;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -42,6 +43,31 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /**
+     * Invalidate cached gateway snapshots for this user's apps when status or quotas change.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (User $user): void {
+            if ($user->wasChanged([
+                'is_admin',
+                'is_suspended',
+                'expires_at',
+                'max_apps',
+                'max_storage_mb',
+                'max_connections_per_app',
+                'max_push_devices_per_app',
+                'max_functions_per_app',
+            ])) {
+                app(AppGatewayCacheService::class)->forgetUserApps($user->id);
+            }
+        });
+
+        static::deleted(function (User $user): void {
+            app(AppGatewayCacheService::class)->forgetUserApps($user->id);
+        });
+    }
 
     /**
      * Get the applications owned by the user.

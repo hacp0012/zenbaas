@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\App;
 use App\Models\AppLog;
 use App\Models\PlatformSetting;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -13,6 +14,15 @@ class AppLogService
     public const MAX_LOGS_PER_APP = 1000;
 
     public const RETENTION_DAYS = 7;
+
+    /**
+     * Maximum rows per SQLite INSERT statement inside a batch transaction.
+     */
+    private const SQLITE_INSERT_CHUNK_SIZE = 150;
+
+    public function __construct(
+        public RedisWriteBufferService $writeBuffer,
+    ) {}
 
     /**
      * Keys that must never be persisted inside log contexts.
@@ -114,8 +124,11 @@ class AppLogService
 
         try {
             $sanitizedContext = $this->sanitizeContext($context);
+            $encodedContext = count($sanitizedContext) > 0
+                ? json_encode($sanitizedContext, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+                : null;
 
-            $entry = AppLog::query()->create([
+            $preparedRow = [
                 'app_id' => $appId,
                 'source' => $normalizedSource,
                 'level' => $normalizedLevel,
@@ -127,8 +140,28 @@ class AppLogService
                 'api_key_role' => $apiKeyRole !== null ? Str::limit($apiKeyRole, 20, '') : null,
                 'ip_address' => $ipAddress !== null ? Str::limit($ipAddress, 45, '') : null,
                 'message' => $message !== null ? Str::limit($this->redactSecrets($message), 1000) : null,
+                'context' => $encodedContext,
+                'created_at' => now()->toDateTimeString(),
+            ];
+
+            if (! $forcePrune && $this->writeBuffer->pushAppLog($preparedRow)) {
+                return null;
+            }
+
+            $entry = AppLog::query()->create([
+                'app_id' => $preparedRow['app_id'],
+                'source' => $preparedRow['source'],
+                'level' => $preparedRow['level'],
+                'action' => $preparedRow['action'],
+                'method' => $preparedRow['method'],
+                'path' => $preparedRow['path'],
+                'status_code' => $preparedRow['status_code'],
+                'duration_ms' => $preparedRow['duration_ms'],
+                'api_key_role' => $preparedRow['api_key_role'],
+                'ip_address' => $preparedRow['ip_address'],
+                'message' => $preparedRow['message'],
                 'context' => count($sanitizedContext) > 0 ? $sanitizedContext : null,
-                'created_at' => now(),
+                'created_at' => $preparedRow['created_at'],
             ]);
 
             if ($forcePrune || random_int(1, 20) === 1) {
@@ -150,6 +183,186 @@ class AppLogService
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Pop one batch of buffered AppLog entries from Redis and persist them in a single SQLite transaction.
+     *
+     * @return array{popped: int, inserted: int, pruned: int, apps_notified: int}
+     */
+    public function flushBufferedBatch(?int $batchSize = null): array
+    {
+        $rawItems = $this->writeBuffer->popRawAppLogsBatch($batchSize);
+
+        if ($rawItems === []) {
+            return [
+                'popped' => 0,
+                'inserted' => 0,
+                'pruned' => 0,
+                'apps_notified' => 0,
+            ];
+        }
+
+        $decodedRows = [];
+        $candidateAppIds = [];
+
+        foreach ($rawItems as $raw) {
+            $decoded = json_decode($raw, true);
+            if (! is_array($decoded)) {
+                continue;
+            }
+
+            $row = $this->normalizeBufferedRow($decoded);
+            if ($row === null) {
+                continue;
+            }
+
+            $decodedRows[] = $row;
+            $candidateAppIds[$row['app_id']] = true;
+        }
+
+        if ($decodedRows === []) {
+            return [
+                'popped' => count($rawItems),
+                'inserted' => 0,
+                'pruned' => 0,
+                'apps_notified' => 0,
+            ];
+        }
+
+        try {
+            /** @var array<int, string> $existingIds */
+            $existingIds = App::query()
+                ->whereIn('id', array_keys($candidateAppIds))
+                ->pluck('id')
+                ->all();
+
+            $existingMap = array_fill_keys($existingIds, true);
+            $validRows = [];
+            /** @var array<string, array{source: string, level: string}> $latestPerApp */
+            $latestPerApp = [];
+
+            foreach ($decodedRows as $row) {
+                if (! isset($existingMap[$row['app_id']])) {
+                    continue;
+                }
+
+                $validRows[] = $row;
+                $latestPerApp[$row['app_id']] = [
+                    'source' => $row['source'],
+                    'level' => $row['level'],
+                ];
+            }
+
+            $prunedTotal = 0;
+
+            if ($validRows !== []) {
+                DB::transaction(function () use ($validRows, $latestPerApp, &$prunedTotal): void {
+                    foreach (array_chunk($validRows, self::SQLITE_INSERT_CHUNK_SIZE) as $chunk) {
+                        AppLog::query()->insert($chunk);
+                    }
+
+                    foreach (array_keys($latestPerApp) as $appId) {
+                        $prunedTotal += $this->pruneForApp($appId);
+                    }
+                });
+            }
+
+            $notified = 0;
+            $realtime = app(DashboardRealtimeService::class);
+            foreach ($latestPerApp as $appId => $meta) {
+                try {
+                    $realtime->notifyAppDashboard(
+                        app: $appId,
+                        topic: 'logs',
+                        event: "log.{$meta['source']}",
+                        payload: [
+                            'source' => $meta['source'],
+                            'level' => $meta['level'],
+                        ],
+                        throttleSeconds: 2,
+                    );
+                    $notified++;
+                } catch (Throwable) {
+                    // Best-effort dashboard notification
+                }
+            }
+
+            return [
+                'popped' => count($rawItems),
+                'inserted' => count($validRows),
+                'pruned' => $prunedTotal,
+                'apps_notified' => $notified,
+            ];
+        } catch (Throwable $exception) {
+            $this->writeBuffer->requeueRawAppLogs($rawItems);
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Validate and normalize a decoded buffered AppLog payload before bulk SQLite insertion.
+     *
+     * @param  array<mixed, mixed>  $decoded
+     * @return array{
+     *     app_id: string,
+     *     source: string,
+     *     level: string,
+     *     action: string,
+     *     method: string|null,
+     *     path: string|null,
+     *     status_code: int|null,
+     *     duration_ms: int|null,
+     *     api_key_role: string|null,
+     *     ip_address: string|null,
+     *     message: string|null,
+     *     context: string|null,
+     *     created_at: string
+     * }|null
+     */
+    private function normalizeBufferedRow(array $decoded): ?array
+    {
+        $appId = isset($decoded['app_id']) && is_string($decoded['app_id']) ? trim($decoded['app_id']) : '';
+        $action = isset($decoded['action']) && is_string($decoded['action']) ? $decoded['action'] : '';
+
+        if ($appId === '' || $action === '') {
+            return null;
+        }
+
+        $source = isset($decoded['source']) && is_string($decoded['source']) && in_array($decoded['source'], AppLog::SOURCES, true)
+            ? $decoded['source']
+            : AppLog::SOURCE_API;
+
+        $level = isset($decoded['level']) && is_string($decoded['level']) && in_array($decoded['level'], AppLog::LEVELS, true)
+            ? $decoded['level']
+            : AppLog::LEVEL_INFO;
+
+        $context = null;
+        if (isset($decoded['context']) && is_string($decoded['context'])) {
+            $context = $decoded['context'];
+        } elseif (isset($decoded['context']) && is_array($decoded['context']) && count($decoded['context']) > 0) {
+            $encoded = json_encode($decoded['context'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $context = is_string($encoded) ? $encoded : null;
+        }
+
+        return [
+            'app_id' => $appId,
+            'source' => $source,
+            'level' => $level,
+            'action' => Str::limit($action, 160, ''),
+            'method' => isset($decoded['method']) && is_string($decoded['method']) ? Str::limit($decoded['method'], 12, '') : null,
+            'path' => isset($decoded['path']) && is_string($decoded['path']) ? Str::limit($decoded['path'], 255, '') : null,
+            'status_code' => isset($decoded['status_code']) && is_numeric($decoded['status_code']) ? (int) $decoded['status_code'] : null,
+            'duration_ms' => isset($decoded['duration_ms']) && is_numeric($decoded['duration_ms']) ? max(0, (int) $decoded['duration_ms']) : null,
+            'api_key_role' => isset($decoded['api_key_role']) && is_string($decoded['api_key_role']) ? Str::limit($decoded['api_key_role'], 20, '') : null,
+            'ip_address' => isset($decoded['ip_address']) && is_string($decoded['ip_address']) ? Str::limit($decoded['ip_address'], 45, '') : null,
+            'message' => isset($decoded['message']) && is_string($decoded['message']) ? Str::limit($decoded['message'], 1000) : null,
+            'context' => $context,
+            'created_at' => isset($decoded['created_at']) && is_string($decoded['created_at']) && $decoded['created_at'] !== ''
+                ? $decoded['created_at']
+                : now()->toDateTimeString(),
+        ];
     }
 
     /**

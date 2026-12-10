@@ -11,7 +11,18 @@ use Illuminate\Support\Facades\Schema;
 
 class TenantManagerService
 {
+    public const SCHEMA_VERSION = 1;
+
     private ?App $currentApp = null;
+
+    private ?string $connectedDatabasePath = null;
+
+    /**
+     * In-memory cache of tenant SQLite paths already verified at the current schema version.
+     *
+     * @var array<string, int>
+     */
+    private array $verifiedSchemaPaths = [];
 
     /**
      * Return the currently connected tenant application, if any.
@@ -19,6 +30,20 @@ class TenantManagerService
     public function currentApp(): ?App
     {
         return $this->currentApp;
+    }
+
+    /**
+     * Clear the in-memory verified schema cache for one path or all paths.
+     */
+    public function forgetVerifiedSchemaCache(?string $dbPath = null): void
+    {
+        if ($dbPath === null) {
+            $this->verifiedSchemaPaths = [];
+
+            return;
+        }
+
+        unset($this->verifiedSchemaPaths[$dbPath]);
     }
 
     /**
@@ -78,28 +103,49 @@ class TenantManagerService
                 mkdir($dir, 0755, true);
             }
             touch($dbPath);
+            unset($this->verifiedSchemaPaths[$dbPath]);
         }
 
-        Config::set('database.connections.tenant', [
-            'driver' => 'sqlite',
-            'database' => $dbPath,
-            'prefix' => '',
-            'foreign_key_constraints' => true,
-            'busy_timeout' => config('database.connections.sqlite.busy_timeout', 5000),
-            'journal_mode' => config('database.connections.sqlite.journal_mode', 'WAL'),
-            'synchronous' => config('database.connections.sqlite.synchronous', 'NORMAL'),
-            'transaction_mode' => config('database.connections.sqlite.transaction_mode', 'IMMEDIATE'),
-            'pragmas' => config('database.connections.sqlite.pragmas', [
-                'temp_store' => 'MEMORY',
-                'cache_size' => -20000,
-            ]),
-        ]);
+        $isEmptyFile = ! $isNewFile && filesize($dbPath) === 0;
+        if ($isEmptyFile) {
+            unset($this->verifiedSchemaPaths[$dbPath]);
+        }
 
-        DB::purge('tenant');
+        $canReuseConnection = ! $isNewFile
+            && ! $isEmptyFile
+            && $this->connectedDatabasePath === $dbPath
+            && config('database.connections.tenant.database') === $dbPath;
+
+        if (! $canReuseConnection) {
+            Config::set('database.connections.tenant', [
+                'driver' => 'sqlite',
+                'database' => $dbPath,
+                'prefix' => '',
+                'foreign_key_constraints' => true,
+                'busy_timeout' => config('database.connections.sqlite.busy_timeout', 5000),
+                'journal_mode' => config('database.connections.sqlite.journal_mode', 'WAL'),
+                'synchronous' => config('database.connections.sqlite.synchronous', 'NORMAL'),
+                'transaction_mode' => config('database.connections.sqlite.transaction_mode', 'IMMEDIATE'),
+                'pragmas' => config('database.connections.sqlite.pragmas', [
+                    'temp_store' => 'MEMORY',
+                    'cache_size' => -20000,
+                ]),
+            ]);
+
+            DB::purge('tenant');
+        }
+
         $connection = DB::connection('tenant');
         $this->currentApp = $app;
+        $this->connectedDatabasePath = $dbPath;
 
-        $this->ensureSchemaInitialized();
+        if ($isNewFile || $isEmptyFile || ($this->verifiedSchemaPaths[$dbPath] ?? null) !== self::SCHEMA_VERSION) {
+            if ($this->readSchemaVersion($connection) < self::SCHEMA_VERSION) {
+                $this->ensureSchemaInitialized();
+            }
+
+            $this->rememberVerifiedSchemaPath($dbPath);
+        }
 
         return $connection;
     }
@@ -251,6 +297,22 @@ class TenantManagerService
                 $table->timestamp('created_at')->nullable();
             });
         }
+
+        DB::connection('tenant')->statement('PRAGMA user_version = '.self::SCHEMA_VERSION);
+    }
+
+    /**
+     * Read the SQLite PRAGMA user_version integer for a tenant connection.
+     */
+    public function readSchemaVersion(Connection $connection): int
+    {
+        $row = $connection->selectOne('PRAGMA user_version');
+
+        if (is_object($row) && isset($row->user_version)) {
+            return (int) $row->user_version;
+        }
+
+        return 0;
     }
 
     /**
@@ -262,6 +324,12 @@ class TenantManagerService
 
         DB::purge('tenant');
 
+        unset($this->verifiedSchemaPaths[$dbPath]);
+
+        if ($this->connectedDatabasePath === $dbPath) {
+            $this->connectedDatabasePath = null;
+        }
+
         if ($this->currentApp?->id === $app->id) {
             $this->currentApp = null;
         }
@@ -272,5 +340,19 @@ class TenantManagerService
                 @unlink($filePath);
             }
         }
+    }
+
+    /**
+     * Remember that a tenant SQLite path has been verified at the current schema version, with bounded memory.
+     */
+    private function rememberVerifiedSchemaPath(string $dbPath): void
+    {
+        $maxEntries = max(50, (int) config('zenbase.performance.tenant_schema_memory_cache_max', 1000));
+
+        if (! isset($this->verifiedSchemaPaths[$dbPath]) && count($this->verifiedSchemaPaths) >= $maxEntries) {
+            array_shift($this->verifiedSchemaPaths);
+        }
+
+        $this->verifiedSchemaPaths[$dbPath] = self::SCHEMA_VERSION;
     }
 }

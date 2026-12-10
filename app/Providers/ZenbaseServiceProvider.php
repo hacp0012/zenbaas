@@ -20,8 +20,10 @@ use App\Modules\Storage\Images\Drivers\GdImageDriver;
 use App\Modules\Storage\Images\Drivers\ImagickImageDriver;
 use App\Modules\Storage\Images\ImageTransformService;
 use App\Modules\Storage\Services\StorageManagerService;
+use App\Services\AppGatewayCacheService;
 use App\Services\AppLogService;
 use App\Services\DashboardRealtimeService;
+use App\Services\RedisWriteBufferService;
 use App\Services\TenantManagerService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +40,8 @@ class ZenbaseServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(TenantManagerService::class);
+        $this->app->singleton(AppGatewayCacheService::class);
+        $this->app->singleton(RedisWriteBufferService::class);
         $this->app->singleton(RealtimeTokenService::class);
         $this->app->singleton(RealtimePublisherService::class);
         $this->app->singleton(VapidKeyGenerator::class);

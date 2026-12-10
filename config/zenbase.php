@@ -143,4 +143,33 @@ return [
         )))),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Performance, Gateway Cache & Redis Write Buffers (Tier 1 Scaling)
+    |--------------------------------------------------------------------------
+    |
+    | Keeps the central database on SQLite (WAL) while offloading high-frequency
+    | API gateway lookups, API call counters, and AppLog persistence onto Redis.
+    | Set `ZENBASE_BUFFER_DRIVER=redis` in production and run the scheduler or
+    | `php artisan zenbase:flush-buffers --daemon` to flush batches into SQLite.
+    |
+    */
+
+    'performance' => [
+        'gateway_cache_enabled' => filter_var(
+            env('ZENBASE_GATEWAY_CACHE_ENABLED', true),
+            FILTER_VALIDATE_BOOLEAN,
+        ),
+        'gateway_cache_ttl_seconds' => max(5, min(3600, (int) env('ZENBASE_GATEWAY_CACHE_TTL', 60))),
+        'buffer_driver' => in_array(strtolower((string) env('ZENBASE_BUFFER_DRIVER', 'sync')), ['sync', 'redis'], true)
+            ? strtolower((string) env('ZENBASE_BUFFER_DRIVER', 'sync'))
+            : 'sync',
+        'buffer_redis_connection' => (string) env('ZENBASE_BUFFER_REDIS_CONNECTION', 'default'),
+        'app_logs_buffer_key' => (string) env('ZENBASE_APP_LOGS_BUFFER_KEY', 'zenbase:buffer:app_logs'),
+        'app_logs_buffer_max_size' => max(1000, min(500000, (int) env('ZENBASE_APP_LOGS_BUFFER_MAX_SIZE', 50000))),
+        'api_calls_buffer_key' => (string) env('ZENBASE_API_CALLS_BUFFER_KEY', 'zenbase:buffer:api_calls'),
+        'flush_batch_size' => max(50, min(5000, (int) env('ZENBASE_BUFFER_FLUSH_BATCH_SIZE', 500))),
+        'tenant_schema_memory_cache_max' => max(50, min(10000, (int) env('ZENBASE_TENANT_SCHEMA_CACHE_MAX', 1000))),
+    ],
+
 ];

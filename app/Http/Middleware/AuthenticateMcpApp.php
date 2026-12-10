@@ -6,6 +6,8 @@ use App\Mcp\OAuth\McpOAuthService;
 use App\Mcp\Support\McpAppContext;
 use App\Models\App;
 use App\Models\McpOAuthToken;
+use App\Services\AppGatewayCacheService;
+use App\Services\RedisWriteBufferService;
 use App\Services\TenantManagerService;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +20,8 @@ class AuthenticateMcpApp
         public TenantManagerService $tenantManager,
         public McpAppContext $mcpContext,
         public McpOAuthService $oauthService,
+        public AppGatewayCacheService $gatewayCache,
+        public RedisWriteBufferService $writeBuffer,
     ) {}
 
     /**
@@ -80,21 +84,9 @@ class AuthenticateMcpApp
 
             $request->attributes->set('mcp_oauth_token_id', $oauthToken->id);
         } else {
-            $app = App::query()
-                ->with('user')
-                ->where('secret_key', $credential)
-                ->first();
+            $resolved = $this->gatewayCache->resolveByApiKey($credential);
 
-            if (! $app instanceof App) {
-                if (App::query()->where('public_key', $credential)->exists()) {
-                    return $this->errorResponse(
-                        $request,
-                        403,
-                        -32003,
-                        'Les clés publiques ne sont pas autorisées sur le serveur MCP. Utilisez OAuth 2.1 ou la clé secrète (zb_sec_...) de votre application.',
-                    );
-                }
-
+            if ($resolved === null) {
                 return $this->errorResponse(
                     $request,
                     401,
@@ -102,6 +94,17 @@ class AuthenticateMcpApp
                     'Clé d\'API secrète invalide.',
                 );
             }
+
+            if ($resolved['role'] === 'public') {
+                return $this->errorResponse(
+                    $request,
+                    403,
+                    -32003,
+                    'Les clés publiques ne sont pas autorisées sur le serveur MCP. Utilisez OAuth 2.1 ou la clé secrète (zb_sec_...) de votre application.',
+                );
+            }
+
+            $app = $resolved['app'];
 
             if ($scopedAppId !== null && $app->id !== $scopedAppId) {
                 return $this->errorResponse(
@@ -141,7 +144,7 @@ class AuthenticateMcpApp
         $this->tenantManager->connect($app);
         $this->mcpContext->setApp($app);
 
-        $app->increment('api_calls_count');
+        $this->writeBuffer->recordApiCall($app);
 
         return $next($request);
     }
